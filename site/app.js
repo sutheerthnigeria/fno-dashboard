@@ -600,7 +600,9 @@
           ? `<div class="factor-lift ${f.direction === 'high' ? 'up' : 'down'}">${f.lift.toFixed(2)}×</div>`
           : `<div class="factor-lift muted">–</div>`}
       </div>
-      <div class="note" style="margin:2px 0 12px">${esc(f.note)}</div>`).join('');
+      <div class="note" style="margin:2px 0 4px">${esc(f.note)}</div>
+      ${f.mechanism ? `<details class="factor-mech"><summary>Why might this matter?</summary><p>${esc(f.mechanism)}</p></details>` : ''}
+      <div style="margin-bottom:12px"></div>`).join('');
 
     const sigRows = sig.scores.map(r => `
       <tr>

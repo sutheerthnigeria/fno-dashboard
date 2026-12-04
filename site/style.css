@@ -130,3 +130,7 @@ a.chip { color: var(--accent); }
 .flag-chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; background: #f39c1222; color: #d68910; border: 1px solid #d6891055; }
 [data-theme=dark] .flag-chip { color: #f5c16c; background: #f39c1222; border-color: #f5c16c55; }
 @media (max-width: 700px) { .factor-row { grid-template-columns: 1fr; } .factor-bar { order: 3; } }
+.factor-mech { font-size: 12.5px; color: var(--text-secondary); }
+.factor-mech summary { cursor: pointer; color: var(--accent); font-size: 12px; margin: 2px 0; user-select: none; }
+.factor-mech summary:hover { text-decoration: underline; }
+.factor-mech p { margin: 6px 0 0; line-height: 1.5; }

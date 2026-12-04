@@ -33,22 +33,86 @@ FLAG_PCTILE = 0.90           # "unusual" = in the top/bottom 10% of that stock's
 
 # rv20 is deliberately NOT a feature: it's used to set the big-move threshold itself
 # (see _build_training_frame), so including it as a predictor would be circular.
+#
+# Each entry: (column, label, mechanism). The mechanism is the market-microstructure
+# reasoning for *why* this factor might plausibly precede a big move -- grounded in
+# standard options-market theory, not just "the model picked it". Where the theory
+# itself is genuinely contested (max pain) or the statistical direction admits more
+# than one explanation, that's said plainly rather than overclaiming a single story.
 FEATURES = [
-    ("oi_chg",            "Futures OI, prior day's % change"),
-    ("pcr",                "Put/Call OI ratio (level)"),
-    ("pcr_chg",            "Put/Call OI ratio, prior day's change"),
-    ("call_oi_chg_pct",    "Call OI, prior day's % change"),
-    ("put_oi_chg_pct",     "Put OI, prior day's % change"),
-    ("vol_mult",           "Trading volume vs its 20-day average"),
-    ("deliv_mult",         "Delivery volume vs its 20-day average"),
-    ("roll",               "Far-month OI roll %"),
-    ("basis_pct",          "Futures premium/discount to spot"),
-    ("max_pain_gap_pct",   "Spot's distance from the options max-pain strike"),
-    ("rsi",                "RSI (14)"),
-    ("dist_hi52",          "Distance from 52-week high"),
-    ("dist_lo52",          "Distance from 52-week low"),
-    ("chg",                "Same-day price move"),
-    ("dte",                "Days to expiry"),
+    ("oi_chg", "Futures OI, prior day's % change",
+     "A sharp rise in futures OI means traders are opening large new leveraged positions, not "
+     "just rolling existing ones. Bigger open positions mean bigger forced unwinds if the trade "
+     "goes wrong -- margin calls and stop-outs amplify whatever move follows, rather than dampen it."),
+    ("pcr", "Put/Call OI ratio (level)",
+     "The put/call OI ratio is a crude sentiment gauge: a low PCR (call-heavy) suggests "
+     "one-sided bullish positioning with little hedging underneath it, which can mean less "
+     "cushion if sentiment reverses; a high PCR can reflect either bearishness or heavy hedging "
+     "by longs, which is harder to read from the ratio alone."),
+    ("pcr_chg", "Put/Call OI ratio, prior day's change",
+     "A fast swing in the ratio -- puts or calls being added much faster than the other side -- "
+     "signals a sudden shift in how the market is positioning, which concentrates dealer gamma "
+     "exposure on one side and needs to be hedged by trading the underlying."),
+    ("call_oi_chg_pct", "Call OI, prior day's % change",
+     "Standard OI-interpretation convention reads a call-OI surge alongside a price rise as "
+     "'long buildup' (fresh bullish conviction) and a surge against a falling price as 'short "
+     "buildup' (writers betting on a ceiling) -- either way, a large, fast change concentrates "
+     "fresh option-writer exposure that dealers must delta-hedge, which can accelerate a move "
+     "once one starts."),
+    ("put_oi_chg_pct", "Put OI, prior day's % change",
+     "Mirrors the call-OI logic on the downside: a sudden put-OI surge is either fresh bearish "
+     "conviction or protective hedging by existing longs bracing for downside -- both concentrate "
+     "dealer short-gamma that amplifies subsequent moves rather than absorbing them."),
+    ("vol_mult", "Trading volume vs its 20-day average",
+     "A volume spike is the most direct signal that new information has reached the market -- "
+     "earnings, a block deal, a rumour -- rather than the ordinary day-to-day noise a 20-day "
+     "average represents. Textbook market microstructure: volume is what makes a price move "
+     "'informative' rather than just drift."),
+    ("deliv_mult", "Delivery volume vs its 20-day average",
+     "NSE's delivery % strips out same-day intraday churn and shows what was actually taken into "
+     "demat accounts -- a proxy for genuine accumulation or distribution rather than speculative "
+     "noise. A delivery spike specifically (not just a volume spike) is the more traditional NSE "
+     "signal for investors, as opposed to traders, taking a real position."),
+    ("roll", "Far-month OI roll %",
+     "This is the share of OI that has already shifted to the next expiry ahead of the current "
+     "one rolling off. When it's unusually low, most positions are still sitting in the expiring "
+     "series rather than being comfortably carried forward -- which raises the odds of "
+     "expiry-driven unwinding or rushed rollover activity distorting the next move."),
+    ("basis_pct", "Futures premium/discount to spot",
+     "The futures-to-spot gap reflects net positioning cost and cash-and-carry arbitrage pressure; "
+     "an unusual premium or discount means the futures market disagrees with spot more than usual, "
+     "a gap that arbitrage and rollover activity tend to close one way or the other."),
+    ("max_pain_gap_pct", "Spot's distance from the options max-pain strike",
+     "Contested territory: 'max pain' theory claims prices drift toward the strike where the most "
+     "option value expires worthless; most serious accounts instead attribute real but modest "
+     "price 'pinning' near expiry to dealers hedging gamma concentrated at the heavily-traded "
+     "strike, not coordinated manipulation. Our data shows the opposite of a pure pinning story: "
+     "big moves more often follow spot being unusually far *below* max pain, not close to it -- "
+     "more consistent with plain momentum (a stock already trending away from the crowd's "
+     "strike keeps trending) than with a gravitational pull toward it. Read this one as the "
+     "least settled of the factors here."),
+    ("rsi", "RSI (14)",
+     "A deeply oversold RSI flags one-sided, stretched selling pressure. That kind of imbalance "
+     "tends to resolve sharply rather than drift -- either a reflex bounce as sellers exhaust, or "
+     "continuation if the selling reflects a real deteriorating story. RSI flags the imbalance; "
+     "it doesn't say which way it breaks."),
+    ("dist_hi52", "Distance from 52-week high",
+     "Trading well off a 52-week high often means a stock is probing a support zone or testing "
+     "whether recent weakness is overdone -- a standoff that, like RSI, tends to resolve as a "
+     "sharp move rather than settle quietly."),
+    ("dist_lo52", "Distance from 52-week low",
+     "The same logic at the other extreme: sitting near a multi-month low is either a "
+     "capitulation point due for a bounce or a support level about to give way -- both outcomes "
+     "are 'big moves', just in opposite directions."),
+    ("chg", "Same-day price move",
+     "Volatility clustering is one of the most robust empirical facts in markets: large moves "
+     "tend to be followed by more large moves (in either direction) far more often than calm "
+     "days are, because whatever drove today's move -- flows, news, forced selling -- often "
+     "isn't resolved in a single session."),
+    ("dte", "Days to expiry",
+     "Expiry week concentrates gamma, forces rollover decisions, and triggers unwinding of "
+     "near-month OI all at once -- a genuinely different risk regime from an ordinary mid-series "
+     "day, which is why this doesn't reduce to a simple 'closer to expiry = more risk' line."),
 ]
 
 
@@ -69,7 +133,7 @@ def _build_training_frame(p: pd.DataFrame):
     big_move = (fwd_chg.abs() >= thr).astype(float)
     big_move[fwd_chg.isna() | thr.isna()] = np.nan
 
-    cols = [f for f, _ in FEATURES if f in p.columns]
+    cols = [f for f, _, _ in FEATURES if f in p.columns]
     X = p[cols].copy()
     y = big_move
     mask = X.notna().all(axis=1) & y.notna()
@@ -96,7 +160,8 @@ def _quintile_lift(values: pd.Series, y: pd.Series):
 
 
 def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: list) -> list:
-    labels = dict(FEATURES)
+    labels = {f: lab for f, lab, _ in FEATURES}
+    mechanisms = {f: mech for f, _, mech in FEATURES}
     cards = []
     for feat, imp in zip(cols, importances):
         lift = _quintile_lift(X[feat], y)
@@ -121,6 +186,7 @@ def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: 
             "direction": direction if clean_signal else None,
             "lift": round(lift_val, 2) if clean_signal else None,
             "note": note,
+            "mechanism": mechanisms.get(feat, ""),
         })
     cards.sort(key=lambda c: -c["importance"])
     return cards[:TOP_N_FACTORS]
