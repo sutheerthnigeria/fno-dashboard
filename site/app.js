@@ -163,6 +163,7 @@
     if (page === 'sector' && arg) return sectorPage(app, decodeURIComponent(arg));
     if (page === 'watchlist') return watchlistPage(app);
     if (page === 'positions') return positionsPage(app);
+    if (page === 'signals') return signalsPage(app);
     if (page === 'expiry') return expiryPage(app);
     return marketPage(app);
   }
@@ -326,12 +327,13 @@
     const r = S.bySym[sym];
     if (!r) { app.innerHTML = `<div class="card">${esc(sym)} is not in the F&amp;O list for ${esc(S.market.date)}.</div>`; return; }
     app.innerHTML = `<p class="muted pad">Loading ${esc(sym)}…</p>`;
-    let h = null, vc = null, prof = null, news = null, oc = null;
+    let h = null, vc = null, prof = null, news = null, oc = null, sigRow = null;
     try { h = await getJSON('history/' + fileSym(sym) + '.json'); } catch (e) { }
     if ((S.market.valuechain || []).includes(sym)) { try { vc = await getJSON('valuechain/' + fileSym(sym) + '.json'); } catch (e) { } }
     try { prof = await getJSON('profiles/' + fileSym(sym) + '.json'); } catch (e) { }
     try { news = await getJSON('news/' + fileSym(sym) + '.json'); } catch (e) { }
     try { oc = await getJSON('optionchain/' + fileSym(sym) + '.json'); } catch (e) { }
+    try { const sig = await getJSON('signals.json'); sigRow = (sig.scores || []).find(s => s.sym === sym); } catch (e) { }
     const se = r.se_oi_trend ? `<span class="muted">StockEdge:</span> ${esc(r.se_oi_trend)}` : '';
     const banned = isBanned(sym);
     const links = [
@@ -363,6 +365,11 @@
         ${tile('Volume', mult(r.vol_mult), 'vs 20-day average')}
         ${tile('Delivery', r.deliv_pct == null ? '–' : nf(r.deliv_pct, 1) + '%', `${mult(r.deliv_mult)} vs 20-day avg`)}
       </div>
+      ${sigRow ? `<div class="card" style="margin-top:12px;border-color:#f39c1255">
+          <div class="row spread"><div><b>⚡ ${nf(sigRow.score * 100, 1)}% estimated chance</b> of a big move tomorrow, from today's option/OI setup</div>
+          <a class="chip" href="#/signals">See all factors ↗</a></div>
+          ${sigRow.flags.length ? `<div style="margin-top:6px">${sigRow.flags.map(f => `<span class="flag-chip">${esc(f)}</span>`).join(' ')}</div>` : ''}
+        </div>` : ''}
 
       <h2 style="margin-top:18px">Price and statistics</h2>
       <div class="tiles">
@@ -571,6 +578,61 @@
   }
 
   // ---------------------------------------------------------------- watchlist page
+  // ---------------------------------------------------------------- signals / leading factors
+  function signalsPage(app) {
+    app.innerHTML = `<h1>⚡ Leading factors behind big moves</h1><div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
+    Promise.all([getJSON('leading_factors.json'), getJSON('signals.json')])
+      .then(([lf, sig]) => renderSignals(app, lf, sig))
+      .catch(() => {
+        app.innerHTML = `<h1>⚡ Leading factors behind big moves</h1><div class="placeholder">
+          Not built yet. This needs a few months of daily history to train on — it fills in
+          automatically as the daily pipeline keeps running, nothing to do here.</div>`;
+      });
+  }
+
+  function renderSignals(app, lf, sig) {
+    const maxImp = Math.max(...lf.factors.map(f => f.importance), 0.0001);
+    const factorRows = lf.factors.map(f => `
+      <div class="factor-row">
+        <div class="factor-label">${esc(f.label)}</div>
+        <div class="factor-bar"><div class="factor-bar-fill" style="width:${(f.importance / maxImp * 100).toFixed(0)}%"></div></div>
+        ${f.lift != null
+          ? `<div class="factor-lift ${f.direction === 'high' ? 'up' : 'down'}">${f.lift.toFixed(2)}×</div>`
+          : `<div class="factor-lift muted">–</div>`}
+      </div>
+      <div class="note" style="margin:2px 0 12px">${esc(f.note)}</div>`).join('');
+
+    const sigRows = sig.scores.map(r => `
+      <tr>
+        <td class="l"><a href="#/stock/${encodeURIComponent(r.sym)}">${esc(r.sym)}</a>${banBadge(r.sym)}</td>
+        <td class="l">${esc(r.name)}</td>
+        <td>${(r.score * 100).toFixed(1)}%</td>
+        <td class="l">${r.flags.length ? r.flags.map(f => `<span class="flag-chip">${esc(f)}</span>`).join(' ') : '<span class="muted">–</span>'}</td>
+      </tr>`).join('');
+
+    app.innerHTML = `
+      <h1>⚡ Leading factors behind big moves</h1>
+      <div class="muted" style="margin-bottom:12px">${lf.period.n_symbols} stocks · ${lf.period.n_days} trading days (${esc(lf.period.first_date)} → ${esc(lf.period.last_date)}) · ${ni(lf.period.n_rows)} stock-days analysed</div>
+      <div class="card">
+        <p style="margin-top:0">${esc(lf.definition)}</p>
+        <div class="tiles">
+          <div class="tile"><div class="k">Base rate</div><div class="v">${nf(lf.base_rate_pct, 1)}%</div><div class="s">of all stock-days see a big move the next day</div></div>
+          <div class="tile"><div class="k">Model AUC</div><div class="v">${lf.model_auc ?? '–'}</div><div class="s">0.50 = no better than chance, 1.00 = perfect</div></div>
+        </div>
+        <div class="note" style="margin-top:10px">${esc(lf.caveat)}</div>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Ranked factors</h2>
+        <div class="note" style="margin-bottom:12px">Ranked by how much each factor helps the model separate big-move days from ordinary ones. The "×" is how many times more often a big move followed when that factor was unusually high or low, vs a typical day — not shown when the split isn't clean (see the note).</div>
+        ${factorRows}
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Today's watch list</h2>
+        <div class="note" style="margin-bottom:10px">${sig.scores.length} F&amp;O stocks ranked by estimated chance of a big move tomorrow, from today's option/OI setup · computed for ${esc(sig.date)}</div>
+        <div class="tablewrap"><table><thead><tr><th class="l">Stock</th><th class="l">Name</th><th>Est. chance</th><th class="l">Why it's flagged</th></tr></thead><tbody>${sigRows}</tbody></table></div>
+      </div>`;
+  }
+
   function watchlistPage(app) {
     const wl = wlGet();
     if (wl.length === 0) {
