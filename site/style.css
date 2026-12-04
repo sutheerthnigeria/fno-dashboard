@@ -134,3 +134,6 @@ a.chip { color: var(--accent); }
 .factor-mech summary { cursor: pointer; color: var(--accent); font-size: 12px; margin: 2px 0; user-select: none; }
 .factor-mech summary:hover { text-decoration: underline; }
 .factor-mech p { margin: 6px 0 0; line-height: 1.5; }
+.dir-split { margin: 0 0 4px; font-style: italic; }
+.flag-chip.up { color: var(--up); background: color-mix(in srgb, var(--up) 15%, transparent); border-color: color-mix(in srgb, var(--up) 40%, transparent); font-weight: 700; }
+.flag-chip.down { color: var(--down); background: color-mix(in srgb, var(--down) 15%, transparent); border-color: color-mix(in srgb, var(--down) 40%, transparent); font-weight: 700; }

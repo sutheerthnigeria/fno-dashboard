@@ -132,12 +132,18 @@ def _build_training_frame(p: pd.DataFrame):
     thr = np.maximum(BIG_MOVE_MIN_PCT, BIG_MOVE_VOL_MULT * daily_sigma)
     big_move = (fwd_chg.abs() >= thr).astype(float)
     big_move[fwd_chg.isna() | thr.isna()] = np.nan
+    # direction of that forward move -- only meaningful where a big move actually
+    # happened (big_move == 1); kept separate from the magnitude target so the
+    # "is a big move coming" model is never trained to confuse size with sign.
+    direction_up = (fwd_chg > 0).astype(float)
+    direction_up[fwd_chg.isna()] = np.nan
 
     cols = [f for f, _, _ in FEATURES if f in p.columns]
     X = p[cols].copy()
     y = big_move
     mask = X.notna().all(axis=1) & y.notna()
-    return p.loc[mask, ["sym", "date"] + cols], X.loc[mask], y.loc[mask].astype(int), cols
+    return (p.loc[mask, ["sym", "date"] + cols], X.loc[mask], y.loc[mask].astype(int), cols,
+            direction_up.loc[mask])
 
 
 def _quintile_lift(values: pd.Series, y: pd.Series):
@@ -159,9 +165,31 @@ def _quintile_lift(values: pd.Series, y: pd.Series):
     }
 
 
-def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: list) -> list:
+MIN_DIRECTION_EVENTS = 20  # need at least this many big-move events in a quintile to report a split
+
+
+def _direction_split(values: pd.Series, y: pd.Series, direction_up: pd.Series, which: str):
+    """Among rows where `values` was in its top ('high') or bottom ('low') quintile AND a big
+    move actually followed (y == 1), what fraction of those moves were up vs down? Returns None
+    if there isn't enough history or the quintiles can't be formed."""
+    try:
+        q = pd.qcut(values, 5, labels=False, duplicates="drop")
+    except ValueError:
+        return None
+    bin_id = q.max() if which == "high" else q.min()
+    mask = (q == bin_id) & (y == 1)
+    d = direction_up[mask].dropna()
+    if len(d) < MIN_DIRECTION_EVENTS:
+        return None
+    return {"n": int(len(d)), "up_pct": round(float(d.mean()) * 100, 1)}
+
+
+def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: list,
+                   direction_up: pd.Series) -> list:
     labels = {f: lab for f, lab, _ in FEATURES}
     mechanisms = {f: mech for f, _, mech in FEATURES}
+    overall_up = direction_up[y == 1].dropna()
+    base_up_pct = round(float(overall_up.mean()) * 100, 1) if len(overall_up) else None
     cards = []
     for feat, imp in zip(cols, importances):
         lift = _quintile_lift(X[feat], y)
@@ -178,6 +206,7 @@ def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: 
                 if clean_signal else
                 "Matters to the model (likely through a non-linear or expiry-cycle effect), "
                 "but doesn't split cleanly into a simple 'high value / low value' story.")
+        dsplit = _direction_split(X[feat], y, direction_up, direction) if clean_signal else None
         cards.append({
             "feature": feat,
             "label": labels.get(feat, feat),
@@ -187,6 +216,8 @@ def _factor_cards(X: pd.DataFrame, y: pd.Series, importances: np.ndarray, cols: 
             "lift": round(lift_val, 2) if clean_signal else None,
             "note": note,
             "mechanism": mechanisms.get(feat, ""),
+            "direction_split": dsplit,
+            "base_up_pct": base_up_pct,
         })
     cards.sort(key=lambda c: -c["importance"])
     return cards[:TOP_N_FACTORS]
@@ -206,6 +237,7 @@ def _today_scores(p: pd.DataFrame, cols: list, model, cards: list, sym_meta: dic
     results = []
     for _, row in cur.iterrows():
         flags = []
+        up_votes = []  # direction_split "up_pct" from each flagged factor that has one
         for c in cards[:6]:
             feat = c["feature"]
             if feat not in row or pd.isna(row[feat]):
@@ -216,14 +248,31 @@ def _today_scores(p: pd.DataFrame, cols: list, model, cards: list, sym_meta: dic
             is_low_tail = pct <= (1 - FLAG_PCTILE)
             if c["direction"] == "high" and is_high_tail:
                 flags.append(f"{c['label']} unusually high")
+                if c.get("direction_split"):
+                    up_votes.append(c["direction_split"]["up_pct"])
             elif c["direction"] == "low" and is_low_tail:
                 flags.append(f"{c['label']} unusually low")
+                if c.get("direction_split"):
+                    up_votes.append(c["direction_split"]["up_pct"])
+        # Directional lean: purely descriptive, averaged across whichever flagged factors
+        # have a usable up/down split. Deliberately vague ("leans up/down" vs a number) when
+        # votes disagree or sit close to the baseline -- this is not a second probability.
+        lean = None
+        if up_votes:
+            avg_up = sum(up_votes) / len(up_votes)
+            spread = max(up_votes) - min(up_votes) if len(up_votes) > 1 else 0
+            if spread <= 25:  # flagged factors roughly agree on direction
+                if avg_up >= 58:
+                    lean = "up"
+                elif avg_up <= 42:
+                    lean = "down"
         meta = sym_meta.get(row["sym"], {})
         results.append({
             "sym": row["sym"],
             "name": meta.get("name", row["sym"]),
             "score": round(float(row["score"]), 4),
             "flags": flags,
+            "lean": lean,
         })
     return results
 
@@ -237,7 +286,7 @@ def write_signals(p: pd.DataFrame, sym_meta: dict | None = None):
         print(f"  signals: only {n_days} days of history, need {MIN_TRAIN_DAYS}+ -- skipping")
         return
 
-    train, X, y, cols = _build_training_frame(p)
+    train, X, y, cols, direction_up = _build_training_frame(p)
     if len(X) < 500 or y.sum() < 20:
         print(f"  signals: only {len(X)} usable rows / {int(y.sum())} big-move events -- skipping")
         return
@@ -258,7 +307,10 @@ def write_signals(p: pd.DataFrame, sym_meta: dict | None = None):
     model = RandomForestClassifier(n_estimators=400, max_depth=5, min_samples_leaf=100,
                                     class_weight="balanced", random_state=0, n_jobs=-1)
     model.fit(X, y)
-    cards = _factor_cards(X, y, model.feature_importances_, cols)
+    cards = _factor_cards(X, y, model.feature_importances_, cols, direction_up)
+
+    overall_up = direction_up[y == 1].dropna()
+    base_up_pct = round(float(overall_up.mean()) * 100, 1) if len(overall_up) else None
 
     dates = train["date"]
     leading_factors = {
@@ -274,9 +326,17 @@ def write_signals(p: pd.DataFrame, sym_meta: dict | None = None):
                        f"{BIG_MOVE_MIN_PCT:.0f}% and at least {BIG_MOVE_VOL_MULT:.0f}x the "
                        f"stock's own 20-day realized daily volatility."),
         "base_rate_pct": round(float(y.mean()) * 100, 2),
+        "base_up_pct": base_up_pct,
         "model_auc": round(float(auc), 3) if auc is not None else None,
         "caveat": ("Historical association across all F&O stocks pooled together, not a "
                    "per-stock forecast guarantee and not trading advice."),
+        "direction_caveat": ("Each factor's model above only predicts how LIKELY a big move is, "
+                             "not which way. The % up/down figures below are a separate, purely "
+                             "descriptive split: of the big moves that did follow an unusually "
+                             "high or low reading of that factor, what share were up vs down. "
+                             f"On its own, a big move is up about {base_up_pct}% of the time "
+                             "across all F&O stocks -- treat a factor's split as informative only "
+                             "where it sits clearly away from that baseline."),
         "factors": cards,
     }
     (SITE_DATA / "leading_factors.json").write_text(
@@ -285,6 +345,7 @@ def write_signals(p: pd.DataFrame, sym_meta: dict | None = None):
     signals = {
         "date": p["date"].max().strftime("%Y-%m-%d"),
         "computed_at": leading_factors["computed_at"],
+        "base_up_pct": base_up_pct,
         "scores": _today_scores(p, cols, model, cards, sym_meta),
     }
     (SITE_DATA / "signals.json").write_text(

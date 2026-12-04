@@ -366,9 +366,11 @@
         ${tile('Delivery', r.deliv_pct == null ? '–' : nf(r.deliv_pct, 1) + '%', `${mult(r.deliv_mult)} vs 20-day avg`)}
       </div>
       ${sigRow ? `<div class="card" style="margin-top:12px;border-color:#f39c1255">
-          <div class="row spread"><div><b>⚡ ${nf(sigRow.score * 100, 1)}% estimated chance</b> of a big move tomorrow, from today's option/OI setup</div>
+          <div class="row spread"><div><b>⚡ ${nf(sigRow.score * 100, 1)}% estimated chance</b> of a big move tomorrow, from today's option/OI setup
+            ${sigRow.lean === 'up' ? ` · <span class="flag-chip up">↑ leans up</span>` : sigRow.lean === 'down' ? ` · <span class="flag-chip down">↓ leans down</span>` : ''}</div>
           <a class="chip" href="#/signals">See all factors ↗</a></div>
           ${sigRow.flags.length ? `<div style="margin-top:6px">${sigRow.flags.map(f => `<span class="flag-chip">${esc(f)}</span>`).join(' ')}</div>` : ''}
+          ${!sigRow.lean ? `<div class="note" style="margin-top:6px">No clear directional lean — the flagged factors here predict that a big move is more likely, not which way it goes.</div>` : ''}
         </div>` : ''}
 
       <h2 style="margin-top:18px">Price and statistics</h2>
@@ -601,14 +603,24 @@
           : `<div class="factor-lift muted">–</div>`}
       </div>
       <div class="note" style="margin:2px 0 4px">${esc(f.note)}</div>
+      ${f.direction_split
+        ? `<div class="note dir-split">↳ Of those big moves, ${f.direction_split.up_pct}% were up / ${(100 - f.direction_split.up_pct).toFixed(1)}% down (n=${f.direction_split.n}) — vs a baseline of ${lf.base_up_pct}% up across all big moves.</div>`
+        : ''}
       ${f.mechanism ? `<details class="factor-mech"><summary>Why might this matter?</summary><p>${esc(f.mechanism)}</p></details>` : ''}
       <div style="margin-bottom:12px"></div>`).join('');
+
+    const leanBadge = lean => lean === 'up'
+      ? `<span class="flag-chip up">↑ leans up</span>`
+      : lean === 'down'
+        ? `<span class="flag-chip down">↓ leans down</span>`
+        : `<span class="muted">–</span>`;
 
     const sigRows = sig.scores.map(r => `
       <tr>
         <td class="l"><a href="#/stock/${encodeURIComponent(r.sym)}">${esc(r.sym)}</a>${banBadge(r.sym)}</td>
         <td class="l">${esc(r.name)}</td>
         <td>${(r.score * 100).toFixed(1)}%</td>
+        <td>${leanBadge(r.lean)}</td>
         <td class="l">${r.flags.length ? r.flags.map(f => `<span class="flag-chip">${esc(f)}</span>`).join(' ') : '<span class="muted">–</span>'}</td>
       </tr>`).join('');
 
@@ -620,18 +632,20 @@
         <div class="tiles">
           <div class="tile"><div class="k">Base rate</div><div class="v">${nf(lf.base_rate_pct, 1)}%</div><div class="s">of all stock-days see a big move the next day</div></div>
           <div class="tile"><div class="k">Model AUC</div><div class="v">${lf.model_auc ?? '–'}</div><div class="s">0.50 = no better than chance, 1.00 = perfect</div></div>
+          <div class="tile"><div class="k">When a big move hits</div><div class="v">${lf.base_up_pct ?? '–'}%</div><div class="s">of those are to the upside (the other side is down)</div></div>
         </div>
         <div class="note" style="margin-top:10px">${esc(lf.caveat)}</div>
       </div>
       <div class="card" style="margin-top:16px">
         <h2>Ranked factors</h2>
         <div class="note" style="margin-bottom:12px">Ranked by how much each factor helps the model separate big-move days from ordinary ones. The "×" is how many times more often a big move followed when that factor was unusually high or low, vs a typical day — not shown when the split isn't clean (see the note).</div>
+        <div class="note" style="margin-bottom:12px">${esc(lf.direction_caveat || '')}</div>
         ${factorRows}
       </div>
       <div class="card" style="margin-top:16px">
         <h2>Today's watch list</h2>
-        <div class="note" style="margin-bottom:10px">${sig.scores.length} F&amp;O stocks ranked by estimated chance of a big move tomorrow, from today's option/OI setup · computed for ${esc(sig.date)}</div>
-        <div class="tablewrap"><table><thead><tr><th class="l">Stock</th><th class="l">Name</th><th>Est. chance</th><th class="l">Why it's flagged</th></tr></thead><tbody>${sigRows}</tbody></table></div>
+        <div class="note" style="margin-bottom:10px">${sig.scores.length} F&amp;O stocks ranked by estimated chance of a big move tomorrow, from today's option/OI setup · computed for ${esc(sig.date)}. "Lean" only shows when the flagged factors' directional splits broadly agree and sit clearly away from the ${sig.base_up_pct ?? lf.base_up_pct}% baseline — most days it won't, and that's the honest result, not a bug.</div>
+        <div class="tablewrap"><table><thead><tr><th class="l">Stock</th><th class="l">Name</th><th>Est. chance</th><th>Lean</th><th class="l">Why it's flagged</th></tr></thead><tbody>${sigRows}</tbody></table></div>
       </div>`;
   }
 
