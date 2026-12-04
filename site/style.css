@@ -119,3 +119,14 @@ a.chip { color: var(--accent); }
 .lock-card { max-width: 420px; margin: 40px auto; text-align: center; }
 .lock-card input[type=password] { width: 100%; padding: 10px 12px; margin: 12px 0; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); font-size: 15px; }
 .pos-pnl-pos { color: var(--up); } .pos-pnl-neg { color: var(--down); }
+
+/* ---- signals / leading factors ---- */
+.factor-row { display: grid; grid-template-columns: 260px 1fr 60px; align-items: center; gap: 12px; }
+.factor-label { font-size: 13px; }
+.factor-bar { height: 8px; border-radius: 4px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.factor-bar-fill { height: 100%; background: var(--s1); border-radius: 4px; }
+.factor-lift { text-align: right; font-size: 13px; font-weight: 700; }
+.factor-lift.up { color: var(--up); } .factor-lift.down { color: var(--down); } .factor-lift.muted { color: var(--text-muted); font-weight: 400; }
+.flag-chip { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; margin: 1px 3px 1px 0; background: #f39c1222; color: #d68910; border: 1px solid #d6891055; }
+[data-theme=dark] .flag-chip { color: #f5c16c; background: #f39c1222; border-color: #f5c16c55; }
+@media (max-width: 700px) { .factor-row { grid-template-columns: 1fr; } .factor-bar { order: 3; } }

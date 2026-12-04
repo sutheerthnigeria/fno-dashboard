@@ -264,6 +264,10 @@ def add_metrics(p: pd.DataFrame) -> pd.DataFrame:
     if "call_oi" in p:
         p["pcr"] = p["put_oi"] / p["call_oi"].replace(0, np.nan)
         p["pcr_chg"] = p.groupby("sym")["pcr"].diff()
+        p["call_oi_chg_pct"] = (p["call_oi"] / g["call_oi"].shift(1) - 1) * 100
+        p["put_oi_chg_pct"] = (p["put_oi"] / g["put_oi"].shift(1) - 1) * 100
+    if "max_pain" in p:
+        p["max_pain_gap_pct"] = (p["close"] - p["max_pain"]) / p["close"] * 100
     p["roll"] = (p["fut_oi"] - p["near_oi"]) / p["fut_oi"].replace(0, np.nan) * 100
     p["basis_pct"] = (p["fut_close"] / p["close"] - 1) * 100
     p["dte"] = (pd.to_datetime(p["expiry"]) - p["date"]).dt.days
@@ -340,7 +344,9 @@ LATEST_FIELDS = ["sym", "name", "sector", "industry", "mcap_cat", "lot", "close"
                  "hi52", "lo52", "oi_streak",
                  "tv_rating", "tv_ma", "tv_os", "tv_rec"]
 HIST_FIELDS = ["close", "high", "low", "chg", "fut_oi", "oi_chg", "pcr", "deliv_pct",
-               "vol_mult", "roll", "basis_pct", "sma20", "sma50", "sma200", "rsi", "oi_trend"]
+               "vol_mult", "roll", "basis_pct", "sma20", "sma50", "sma200", "rsi", "oi_trend",
+               "call_oi", "put_oi", "max_pain", "top_ce", "top_pe", "max_pain_gap_pct",
+               "call_oi_chg_pct", "put_oi_chg_pct"]
 
 
 SECTOR_MAP = ROOT / "data" / "sectors.csv"
@@ -512,6 +518,12 @@ def main(demo=False):
     dump(SITE_DATA / "market.json", market)
     if source == "nse":
         write_option_chains(last)
+        try:
+            import signals as _signals
+            sym_meta = cur.set_index("sym")[["name"]].to_dict("index")
+            _signals.write_signals(p, sym_meta)
+        except Exception as e:
+            print(f"  Warning: leading-factors analysis failed/skipped: {e}")
     print(f"Built site data for {last:%Y-%m-%d}: {len(latest)} stocks, {len(dates_all)} days, source={source}")
 
 
