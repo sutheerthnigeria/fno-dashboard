@@ -60,3 +60,29 @@ One JSON file per stock in `data/valuechain/` (see `MARUTI.json`). Each item can
 FNO_ROOT=/tmp/demo python pipeline/make_demo_data.py --days 300   # simulated files
 FNO_ROOT=/tmp/demo python pipeline/build.py --demo                 # site shows a DEMO banner
 ```
+
+## Option chain
+`pipeline/build.py` now also writes a strike-wise CE/PE chain (near 3 expiries, from the same day's NSE F&O file) to `site/data/optionchain/<SYM>.json`. It shows up automatically as an "Option chain" section on each stock's page — OI, OI change and close price per strike, call and put side by side, with the strike nearest the current price highlighted. This is a daily EOD snapshot (same schedule as the rest of the pipeline), not live.
+
+## Live data (optional, needs an Angel One SmartAPI key)
+
+The daily pipeline above only updates after NSE publishes its end-of-day files (evening IST). If you also want the site to move *during* market hours, there's a second, separate layer using your own Angel One SmartAPI key:
+
+```
+NSE/StockEdge/TV (as above) ──► daily.yml (evening) ──► EOD pipeline (unchanged)
+
+Angel One SmartAPI ──► pipeline/fetch_live.py ─────────► site/data/live.json          (public: just prices)
+                   └──► pipeline/fetch_positions.py ───► site/data/positions.enc.json (your positions — encrypted)
+                                   │
+                   .github/workflows/live.yml runs both every ~15 min during market hours
+```
+
+### Setup
+1. Get a SmartAPI key: create a free app at [smartapi.angelone.in](https://smartapi.angelone.in) (needs an existing Angel One trading account), note your **API key** and **client code**, and turn on "External TOTP" in your Angel One security settings to get a **TOTP secret** (the seed, not a 6-digit code) and your **MPIN**.
+2. Add four repo secrets (Settings → Secrets and variables → Actions): `SMARTAPI_KEY`, `SMARTAPI_CLIENT_CODE`, `SMARTAPI_MPIN`, `SMARTAPI_TOTP_SECRET`. This alone turns on **live prices** — a small live badge appears next to each stock's price on its page.
+3. For **your own positions/orders/holdings** too: this repo is public, so plaintext positions can't go in `site/data/` directly — anyone could read them. Instead `fetch_positions.py` encrypts them (AES-256-GCM, passphrase-derived key) before writing, and the site only decrypts them in your browser, after you type the passphrase in on the "🔒 My Positions" page — the passphrase is never sent anywhere, and the decrypted data is never saved (reload the page and you'll need to re-enter it). To turn this on, invent a strong, new passphrase (not your Angel One MPIN/password) and add it as a 5th secret: `POSITIONS_PASSPHRASE`. **If you forget this passphrase there is no recovery** — generate a new one and let the next workflow run re-encrypt with it.
+4. Run the "Live intraday quotes" workflow once manually (Actions tab → Run workflow) to test, instead of waiting for the next 15-minute mark.
+
+### Limits
+- This is a periodic refresh (~15 min), not tick-by-tick streaming. SmartAPI's quote endpoint only allows ~10 requests/second, which a free scheduled job fits comfortably; true live ticking would need an always-on process (e.g. a small always-free cloud VM running the SmartAPI WebSocket client), which free schedulers like GitHub Actions can't do since they don't hold connections open between runs.
+- The encrypted positions file is still *visible* in the public repo (as unreadable ciphertext) — if that's ever not acceptable, the real fix is GitHub Pro + an organization-owned repo with private Pages publishing, not a workaround here.

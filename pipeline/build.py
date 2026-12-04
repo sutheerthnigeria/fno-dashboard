@@ -510,7 +510,54 @@ def main(demo=False):
     dump(SITE_DATA / "latest.json", latest)
     dump(SITE_DATA / "sectors.json", sectors)
     dump(SITE_DATA / "market.json", market)
+    if source == "nse":
+        write_option_chains(last)
     print(f"Built site data for {last:%Y-%m-%d}: {len(latest)} stocks, {len(dates_all)} days, source={source}")
+
+
+def write_option_chains(day: pd.Timestamp):
+    """Strike-wise CE/PE chain (near 3 expiries) per F&O stock, latest trading day only.
+    Lives alongside the aggregate per-stock metrics (max_pain, top_ce, top_pe in latest.json);
+    this is the full chain an options screen needs instead of just the top strikes."""
+    fo_path = RAW / "fo" / f"{day:%Y-%m-%d}.csv.zip"
+    if not fo_path.exists():
+        print(f"No raw FO file for {day:%Y-%m-%d} (already pruned?) -- skipping option chains")
+        return
+    opt = read_fo(fo_path)
+    opt = opt[opt["inst"] == "STO"]
+    out_dir = SITE_DATA / "optionchain"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+
+    n = 0
+    for sym, g in opt.groupby("sym"):
+        expiries = sorted(g["expiry"].dropna().unique())[:3]
+        chains = {}
+        for exp in expiries:
+            sub = g[g["expiry"] == exp]
+            piv = sub.pivot_table(index="strike", columns="opt",
+                                   values=["oi", "doi", "vol", "close"], aggfunc="sum")
+            rows = []
+            for strike in sorted(piv.index):
+                def gv(col, opt_t):
+                    try:
+                        return clean(piv.loc[strike, (col, opt_t)])
+                    except KeyError:
+                        return None
+                rows.append({
+                    "strike": float(strike),
+                    "ce_oi": gv("oi", "CE"), "pe_oi": gv("oi", "PE"),
+                    "ce_doi": gv("doi", "CE"), "pe_doi": gv("doi", "PE"),
+                    "ce_vol": gv("vol", "CE"), "pe_vol": gv("vol", "PE"),
+                    "ce_close": gv("close", "CE"), "pe_close": gv("close", "PE"),
+                })
+            exp_ts = pd.Timestamp(exp)
+            chains[exp_ts.strftime("%Y-%m-%d")] = rows
+        dump(out_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', sym)}.json",
+             {"date": day.strftime("%Y-%m-%d"), "sym": sym, "chains": chains})
+        n += 1
+    print(f"Wrote option chains for {n} stocks")
 
 
 def prune_raw():

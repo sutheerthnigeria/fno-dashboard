@@ -1,0 +1,78 @@
+name: Live intraday quotes
+
+# Runs much more often than the daily EOD pipeline (daily.yml) -- this fetches
+# current-session prices (and, if the 5th secret below is set, your own
+# positions/orders/holdings, encrypted) from Angel One SmartAPI so the site
+# shows movement *during* market hours, not just after NSE's bhavcopy is
+# published in the evening. Needs four repo secrets: SMARTAPI_KEY,
+# SMARTAPI_CLIENT_CODE, SMARTAPI_MPIN, SMARTAPI_TOTP_SECRET, and optionally
+# a 5th, POSITIONS_PASSPHRASE, for the encrypted positions feature (Settings
+# -> Secrets and variables -> Actions). See README.md "Live data (optional)".
+
+on:
+  schedule:
+    # Every 15 min, roughly 09:15-15:35 IST (= 03:45-10:05 UTC), Mon-Fri.
+    # GitHub's scheduler can lag a few minutes at busy times.
+    - cron: "*/15 3-9 * * 1-5"
+    - cron: "5,20 10 * * 1-5"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: live
+  cancel-in-progress: true
+
+jobs:
+  update-live:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Fetch live quotes
+        working-directory: pipeline
+        env:
+          SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
+          SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
+          SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}
+          SMARTAPI_TOTP_SECRET: ${{ secrets.SMARTAPI_TOTP_SECRET }}
+        run: python fetch_live.py
+
+      - name: Fetch positions/orders/holdings (encrypted)
+        working-directory: pipeline
+        continue-on-error: true   # don't block the live-quotes commit if this secret isn't set up yet
+        env:
+          SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
+          SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
+          SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}
+          SMARTAPI_TOTP_SECRET: ${{ secrets.SMARTAPI_TOTP_SECRET }}
+          POSITIONS_PASSPHRASE: ${{ secrets.POSITIONS_PASSPHRASE }}
+        run: python fetch_positions.py
+
+      - name: Commit updated live data
+        run: |
+          git config user.name "fno-bot"
+          git config user.email "fno-bot@users.noreply.github.com"
+          git add site/data/live.json
+          if [ -f site/data/positions.enc.json ]; then git add site/data/positions.enc.json; fi
+          git diff --cached --quiet || git commit -m "Live data $(date -u +%H:%M)Z [skip ci]"
+          git push
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+
+      - uses: actions/deploy-pages@v4
