@@ -20,11 +20,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from config import (AGGRESSIVE_OI_PCT, BENCHMARK, HISTORY_DAYS, OI_NEUTRAL_PCT, RAW,
-                    ROOT, SITE_DATA, STOCKEDGE, VALUECHAIN)
+from config import (AGGRESSIVE_OI_PCT, BENCHMARK, DAILY, DAILY_OC, HISTORY_DAYS, OI_NEUTRAL_PCT,
+                    RAW, ROOT, SITE_DATA, STOCKEDGE, VALUECHAIN)
 
-DAILY = ROOT / "data" / "daily"
-DAILY.mkdir(parents=True, exist_ok=True)
 SUMMARY_VERSION = 2  # bump to force re-summarising cached days
 
 # --------------------------------------------------------------------------- raw readers
@@ -194,6 +192,11 @@ def load_nse_panel() -> pd.DataFrame:
                 print(f"  skip {ds}: {e}")
                 continue
             df.to_csv(cache, index=False)
+            if ds in raw_days:  # raw FO file is confirmed present right now -- cache its chain
+                try:
+                    cache_option_chain_if_missing(day)
+                except Exception as e:
+                    print(f"  Warning: could not cache option chain for {ds}: {e}")
         frames.append(df)
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -527,22 +530,11 @@ def main(demo=False):
     print(f"Built site data for {last:%Y-%m-%d}: {len(latest)} stocks, {len(dates_all)} days, source={source}")
 
 
-def write_option_chains(day: pd.Timestamp):
-    """Strike-wise CE/PE chain (near 3 expiries) per F&O stock, latest trading day only.
-    Lives alongside the aggregate per-stock metrics (max_pain, top_ce, top_pe in latest.json);
-    this is the full chain an options screen needs instead of just the top strikes."""
-    fo_path = RAW / "fo" / f"{day:%Y-%m-%d}.csv.zip"
-    if not fo_path.exists():
-        print(f"No raw FO file for {day:%Y-%m-%d} (already pruned?) -- skipping option chains")
-        return
+def _extract_option_chains(fo_path: Path) -> dict:
+    """Strike-wise CE/PE chain (near 3 expiries) for every F&O stock, from one day's raw FO file."""
     opt = read_fo(fo_path)
     opt = opt[opt["inst"] == "STO"]
-    out_dir = SITE_DATA / "optionchain"
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    out_dir.mkdir(parents=True)
-
-    n = 0
+    by_sym = {}
     for sym, g in opt.groupby("sym"):
         expiries = sorted(g["expiry"].dropna().unique())[:3]
         chains = {}
@@ -566,10 +558,49 @@ def write_option_chains(day: pd.Timestamp):
                 })
             exp_ts = pd.Timestamp(exp)
             chains[exp_ts.strftime("%Y-%m-%d")] = rows
+        by_sym[sym] = chains
+    return by_sym
+
+
+def cache_option_chain_if_missing(day: pd.Timestamp):
+    """Called exactly when a day's raw FO file is confirmed present (right after summarising
+    it in load_nse_panel) -- persists the full chain to data/daily_optionchain/ so it survives
+    pruning and skip-if-cached re-fetch logic in fetch_nse.py. Without this, the chain can only
+    ever be built on the one run that first sees a day's raw file, which is fragile."""
+    cache = DAILY_OC / f"{day:%Y-%m-%d}.json.gz"
+    if cache.exists():
+        return
+    fo_path = RAW / "fo" / f"{day:%Y-%m-%d}.csv.zip"
+    if not fo_path.exists():
+        return
+    import gzip
+    by_sym = _extract_option_chains(fo_path)
+    cache.write_bytes(gzip.compress(json.dumps(by_sym, separators=(",", ":"), default=str).encode()))
+
+
+def write_option_chains(day: pd.Timestamp):
+    """Writes site/data/optionchain/<sym>.json for the latest trading day, from whichever is
+    available: the day's cached chain (data/daily_optionchain/), or -- if this is the very
+    first time this day is being built, before caching -- the raw FO file directly."""
+    import gzip
+    cache = DAILY_OC / f"{day:%Y-%m-%d}.json.gz"
+    if cache.exists():
+        by_sym = json.loads(gzip.decompress(cache.read_bytes()))
+    else:
+        fo_path = RAW / "fo" / f"{day:%Y-%m-%d}.csv.zip"
+        if not fo_path.exists():
+            print(f"No raw FO file or cached chain for {day:%Y-%m-%d} -- skipping option chains")
+            return
+        by_sym = _extract_option_chains(fo_path)
+
+    out_dir = SITE_DATA / "optionchain"
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
+    out_dir.mkdir(parents=True)
+    for sym, chains in by_sym.items():
         dump(out_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', sym)}.json",
              {"date": day.strftime("%Y-%m-%d"), "sym": sym, "chains": chains})
-        n += 1
-    print(f"Wrote option chains for {n} stocks")
+    print(f"Wrote option chains for {len(by_sym)} stocks")
 
 
 def prune_raw():

@@ -21,7 +21,7 @@ import time
 
 import requests
 
-from config import RAW, ROOT
+from config import DAILY_OC, RAW, ROOT
 
 BASE = "https://nsearchives.nseindia.com"
 SOURCES = {
@@ -58,9 +58,13 @@ def target_path(kind, d):
 
 def fetch_day(s, d, missing):
     got = {}
-    if (DAILY / f"{d:%Y-%m-%d}.csv.gz").exists():  # already summarised by build.py
+    already_summarised = (DAILY / f"{d:%Y-%m-%d}.csv.gz").exists()
+    chain_cached = (DAILY_OC / f"{d:%Y-%m-%d}.json.gz").exists()
+    if already_summarised and chain_cached:
         return got
     for kind, url_fn in SOURCES.items():
+        if already_summarised and kind != "fo":
+            continue  # only the option chain cache is still missing -- just need the fo file
         path = target_path(kind, d)
         key = f"{kind}:{d:%Y-%m-%d}"
         if path.exists() or key in missing:
