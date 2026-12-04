@@ -1,3 +1,10 @@
 pandas>=2.1
 numpy>=1.26
 requests>=2.31
+
+# for pipeline/fetch_live.py and pipeline/fetch_positions.py (Angel One SmartAPI)
+smartapi-python>=1.5.5
+pyotp>=2.9.0
+logzero>=1.7.0
+websocket-client>=1.8.0
+cryptography>=43.0.0

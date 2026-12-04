@@ -1,7 +1,9 @@
 /* F&O Research Dashboard — single-page app reading ./data/*.json */
 (() => {
   const DATA = 'data/';
-  const S = { market: null, latest: [], bySym: {}, sectors: [], charts: [] };
+  const S = { market: null, latest: [], bySym: {}, sectors: [], charts: [], live: null };
+  const LIVE_POLL_MS = 60 * 1000;   // how often the browser re-checks live.json
+  const LIVE_STALE_MIN = 20;        // badge turns "stale" (grey) if older than this
 
   // ---------------------------------------------------------------- helpers
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -45,6 +47,28 @@
     const rec = r.tv_rec != null ? ` (${r.tv_rec > 0 ? '+' : ''}${r.tv_rec.toFixed(2)})` : '';
     return `<span class="tv-badge" style="background:${c}22;color:${c};border:1px solid ${c}44" title="TradingView: ${rating}${rec}">${label}</span>`;
   };
+
+  // ---- live intraday price badge (filled by paintLiveBadges once live.json loads) ----
+  const liveBadge = sym => `<span class="live-badge" data-live="${esc(sym)}"><span class="live-dot"></span><span class="live-txt">no live data</span></span>`;
+  function paintLiveBadges() {
+    const q = S.live && S.live.quotes;
+    const freshMs = Date.now() - (S.live ? new Date(S.live.updated_at).getTime() : 0);
+    const fresh = q && freshMs < LIVE_STALE_MIN * 60 * 1000;
+    document.querySelectorAll('[data-live]').forEach(el => {
+      const row = q && q[el.dataset.live];
+      const dot = el.querySelector('.live-dot'), txt = el.querySelector('.live-txt');
+      if (row && fresh) {
+        dot.classList.add('on');
+        const dir = row.chg_pct > 0 ? 'up' : row.chg_pct < 0 ? 'down' : '';
+        txt.innerHTML = `Live ₹${nf(row.ltp)} <span class="${dir}">${row.chg_pct == null ? '' : (row.chg_pct > 0 ? '+' : '') + nf(row.chg_pct, 2) + '%'}</span>`;
+        el.title = 'Updated ' + new Date(S.live.updated_at).toLocaleTimeString('en-IN');
+      } else {
+        dot.classList.remove('on');
+        txt.textContent = q ? 'live data stale' : 'no live data yet';
+        el.title = 'Intraday quotes from the live pipeline (runs during market hours)';
+      }
+    });
+  }
 
   // ---- OI streak badge ----
   const streakBadge = r => {
@@ -119,6 +143,13 @@
     $('#q').addEventListener('change', e => { const v = e.target.value.trim().toUpperCase(); const hit = S.bySym[v] || S.latest.find(r => r.name.toUpperCase().includes(v)); if (hit) { location.hash = '#/stock/' + encodeURIComponent(hit.sym); e.target.value = ''; } });
     window.addEventListener('hashchange', route);
     route();
+    pollLive();
+    setInterval(pollLive, LIVE_POLL_MS);
+  }
+
+  async function pollLive() {
+    try { S.live = await getJSON('live.json'); } catch (e) { /* no live pipeline run yet, or off-hours */ }
+    paintLiveBadges();
   }
 
   function route() {
@@ -131,6 +162,7 @@
     if (page === 'sectors') return sectorsPage(app);
     if (page === 'sector' && arg) return sectorPage(app, decodeURIComponent(arg));
     if (page === 'watchlist') return watchlistPage(app);
+    if (page === 'positions') return positionsPage(app);
     if (page === 'expiry') return expiryPage(app);
     return marketPage(app);
   }
@@ -294,11 +326,12 @@
     const r = S.bySym[sym];
     if (!r) { app.innerHTML = `<div class="card">${esc(sym)} is not in the F&amp;O list for ${esc(S.market.date)}.</div>`; return; }
     app.innerHTML = `<p class="muted pad">Loading ${esc(sym)}…</p>`;
-    let h = null, vc = null, prof = null, news = null;
+    let h = null, vc = null, prof = null, news = null, oc = null;
     try { h = await getJSON('history/' + fileSym(sym) + '.json'); } catch (e) { }
     if ((S.market.valuechain || []).includes(sym)) { try { vc = await getJSON('valuechain/' + fileSym(sym) + '.json'); } catch (e) { } }
     try { prof = await getJSON('profiles/' + fileSym(sym) + '.json'); } catch (e) { }
     try { news = await getJSON('news/' + fileSym(sym) + '.json'); } catch (e) { }
+    try { oc = await getJSON('optionchain/' + fileSym(sym) + '.json'); } catch (e) { }
     const se = r.se_oi_trend ? `<span class="muted">StockEdge:</span> ${esc(r.se_oi_trend)}` : '';
     const banned = isBanned(sym);
     const links = [
@@ -313,7 +346,7 @@
         <div class="muted"><a href="#/sector/${encodeURIComponent(r.sector)}">${esc(r.sector)}</a> · ${esc(r.industry || '')} · ${esc(r.mcap_cat || '')} · lot ${ni(r.lot)}</div>
         <h1>${esc(r.name)} <span class="muted" style="font-weight:400">${esc(sym)}</span> ${starBtn(sym)}</h1>
         ${banned ? `<div class="ban-warn">⛔ <b>F&amp;O Ban:</b> This stock is on the NSE F&amp;O ban list (OI exceeded 95% of MWPL). No new positions may be opened. Existing positions can be squared off only.</div>` : ''}
-        <div class="row">${streakBadge(r)}<span style="font-size:24px;font-weight:600">₹${nf(r.close)}</span> ${pct(r.chg)} ${trendBadge(r.oi_trend)} ${tvBadge(r)} ${se}</div>
+        <div class="row">${streakBadge(r)}<span style="font-size:24px;font-weight:600">₹${nf(r.close)}</span> ${pct(r.chg)} ${trendBadge(r.oi_trend)} ${tvBadge(r)} ${se} ${liveBadge(sym)}</div>
       </div><div class="row">${links.map(([t, u]) => `<a class="chip" href="${u}" target="_blank" rel="noopener">${t} ↗</a>`).join('')}</div></div>
 
       <h2 style="margin-top:18px">Derivatives</h2>
@@ -356,6 +389,9 @@
         <div class="card"><h2>Rollover %</h2><div class="note">Share of futures OI in next and far months</div><div id="c-roll" class="chart short"></div></div>
       </div>` : '<div class="placeholder" style="margin-top:16px">No price history yet. It builds up as the daily pipeline runs.</div>'}
 
+      <h2 style="margin-top:22px">Option chain</h2>
+      <div id="oc"></div>
+
       <h2 style="margin-top:22px">Goods and services</h2>
       <div id="vc"></div>
 
@@ -364,6 +400,7 @@
       <div id="sec-macro"></div>
       <div class="placeholder" style="margin-top:16px"><b>Financials</b> — 10 years + quarters: margins, ROCE/ROE, cash flow, debt, valuation band. Coming soon.</div>`;
     if (h) stockCharts(h);
+    renderOC($('#oc'), oc, r);
     renderVC($('#vc'), vc, sym);
     renderProfile($('#sec-profile'), prof, r);
     renderNews($('#sec-news'), news, sym);
@@ -375,6 +412,7 @@
       btn.classList.toggle('on', wlHas(btn.dataset.wl));
       btn.title = wlHas(btn.dataset.wl) ? 'Remove from watchlist' : 'Add to watchlist';
     });
+    paintLiveBadges();
   }
 
   function stockCharts(h) {
@@ -424,6 +462,36 @@
       <div><h2>Outputs: products and services sold</h2><ul>${vc.outputs.map(node).join('')}</ul></div></div>
       <div class="note">Chips are linked companies; F&amp;O stocks show today's move. Click an item with ▸ to open it.</div></div>`;
     el.querySelectorAll('[data-t]').forEach(n => n.onclick = () => { const u = document.getElementById(n.dataset.t); u.hidden = !u.hidden; n.textContent = (u.hidden ? '▸ ' : '▾ ') + n.textContent.slice(2); });
+  }
+
+  // ---------------------------------------------------------------- option chain
+  function renderOC(el, oc, r) {
+    const expiries = oc ? Object.keys(oc.chains).sort() : [];
+    if (!oc || expiries.length === 0) {
+      el.innerHTML = `<div class="placeholder">No option chain for ${esc(r.sym)} yet (built from the latest NSE F&amp;O file; runs with the daily pipeline).</div>`;
+      return;
+    }
+    const spot = r.close;
+    const draw = (exp) => {
+      const rows = (oc.chains[exp] || []).slice().sort((a, b) => a.strike - b.strike);
+      const atm = rows.reduce((best, x) => Math.abs(x.strike - spot) < Math.abs(best.strike - spot) ? x : best, rows[0]);
+      const maxOi = Math.max(1, ...rows.map(x => Math.max(x.ce_oi || 0, x.pe_oi || 0)));
+      const bar = (v, cls) => v ? `<div class="oc-bar ${cls}" style="width:${(v / maxOi * 100).toFixed(1)}%"></div>` : '';
+      el.innerHTML = `
+        <div class="row" style="margin-bottom:8px">${expiries.map(e => `<button data-exp="${e}" class="${e === exp ? 'on' : ''}">${esc(e.slice(5))}</button>`).join('')}</div>
+        <div class="card"><div class="tablewrap"><table class="oc-table">
+          <thead><tr><th colspan="3">Calls</th><th>Strike</th><th colspan="3">Puts</th></tr>
+          <tr><th>OI</th><th>Chg OI</th><th>Close</th><th></th><th>Close</th><th>Chg OI</th><th>OI</th></tr></thead>
+          <tbody>${rows.map(x => `<tr class="${x === atm ? 'atm' : ''}">
+            <td>${ni(x.ce_oi)}${bar(x.ce_oi, 'ce')}</td><td>${x.ce_doi == null ? '–' : (x.ce_doi > 0 ? '+' : '') + ni(x.ce_doi)}</td><td>${nf(x.ce_close)}</td>
+            <td class="strike">${nf(x.strike, 0)}</td>
+            <td>${nf(x.pe_close)}</td><td>${x.pe_doi == null ? '–' : (x.pe_doi > 0 ? '+' : '') + ni(x.pe_doi)}</td><td>${ni(x.pe_oi)}${bar(x.pe_oi, 'pe')}</td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        <div class="note" style="margin-top:8px">${esc(oc.date)} close-of-day chain · bars show OI relative to the busiest strike this expiry · highlighted row = nearest strike to spot (₹${nf(spot)})</div></div>`;
+      el.querySelectorAll('[data-exp]').forEach(b => b.onclick = () => draw(b.dataset.exp));
+    };
+    draw(expiries[0]);
   }
 
   // ---------------------------------------------------------------- business profile
@@ -533,6 +601,74 @@
       if (wlNow.length === 0) watchlistPage(app);
     };
     redraw();
+  }
+
+  // ---------------------------------------------------------------- positions (encrypted, client-side only)
+  // The decrypted plaintext is kept ONLY in this in-memory variable -- never
+  // written to localStorage/sessionStorage -- so it disappears on reload and
+  // the passphrase must be re-entered. Decryption happens entirely in the
+  // browser via the Web Crypto API; the passphrase is never sent anywhere.
+  let posPlain = null;
+
+  async function b64ToBytes(b64) { return Uint8Array.from(atob(b64), c => c.charCodeAt(0)); }
+
+  async function decryptPositions(enc, passphrase) {
+    const salt = await b64ToBytes(enc.salt), iv = await b64ToBytes(enc.iv), ct = await b64ToBytes(enc.ciphertext);
+    const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: enc.iterations || 200000, hash: 'SHA-256' },
+      baseKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']
+    );
+    const plainBuf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct); // throws on wrong passphrase
+    return JSON.parse(new TextDecoder().decode(plainBuf));
+  }
+
+  function positionsPage(app) {
+    if (posPlain) return renderPositions(app, posPlain);
+    app.innerHTML = `<div class="card lock-card">
+      <h1 style="font-size:18px">🔒 My Positions</h1>
+      <p class="muted">Decrypted locally in your browser with your passphrase. Nothing is sent anywhere, and nothing is kept after you leave or reload this page.</p>
+      <input type="password" id="pp" placeholder="Passphrase" autocomplete="off">
+      <button id="pp-go" style="width:100%">Unlock</button>
+      <div id="pp-err" class="note" style="color:var(--down);margin-top:8px"></div>
+    </div>`;
+    const tryUnlock = async () => {
+      const pass = $('#pp').value;
+      if (!pass) return;
+      $('#pp-err').textContent = ''; $('#pp-go').disabled = true; $('#pp-go').textContent = 'Unlocking…';
+      try {
+        const enc = await getJSON('positions.enc.json');
+        posPlain = await decryptPositions(enc, pass);
+        renderPositions(app, posPlain);
+      } catch (e) {
+        $('#pp-err').textContent = e.message.includes('positions.enc.json')
+          ? 'No positions data published yet -- set POSITIONS_PASSPHRASE as a repo secret and run the live workflow.'
+          : 'Wrong passphrase, or the data was encrypted with a different one.';
+        $('#pp-go').disabled = false; $('#pp-go').textContent = 'Unlock';
+      }
+    };
+    $('#pp-go').onclick = tryUnlock;
+    $('#pp').addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
+  }
+
+  function renderPositions(app, data) {
+    const pnlClass = v => v > 0 ? 'pos-pnl-pos' : v < 0 ? 'pos-pnl-neg' : '';
+    const posRows = (data.positions || []).map(p => `<tr>
+      <td class="l">${esc(p.tradingsymbol || p.symbolname || '')}</td><td>${esc(p.producttype || '')}</td>
+      <td>${ni(p.netqty)}</td><td>${nf(p.avgnetprice ?? p.averageprice)}</td><td>${nf(p.ltp)}</td>
+      <td class="${pnlClass(+p.pnl)}">${nf(p.pnl)}</td></tr>`).join('');
+    const ordRows = (data.orders || []).map(o => `<tr>
+      <td class="l">${esc(o.tradingsymbol || '')}</td><td>${esc(o.transactiontype || '')}</td><td>${esc(o.ordertype || '')}</td>
+      <td>${ni(o.quantity)}</td><td>${nf(o.price)}</td><td class="l">${esc(o.status || o.orderstatus || '')}</td></tr>`).join('');
+    const holdRows = (data.holdings || []).map(h => `<tr>
+      <td class="l">${esc(h.tradingsymbol || '')}</td><td>${ni(h.quantity)}</td><td>${nf(h.averageprice)}</td>
+      <td>${nf(h.ltp)}</td><td class="${pnlClass(+h.profitandloss)}">${nf(h.profitandloss)}</td></tr>`).join('');
+    app.innerHTML = `<div class="row spread"><h1>🔒 My Positions</h1><button id="pp-lock" class="ghost">Lock</button></div>
+      <div class="muted" style="margin-bottom:10px">From your Angel One account via SmartAPI · updated ${esc(data.updated_at || '')}</div>
+      <div class="card"><h2>Open positions</h2><div class="tablewrap">${posRows ? `<table><thead><tr><th class="l">Symbol</th><th>Product</th><th>Net qty</th><th>Avg price</th><th>LTP</th><th>P&amp;L</th></tr></thead><tbody>${posRows}</tbody></table>` : '<p class="muted">No open positions.</p>'}</div></div>
+      <div class="card" style="margin-top:14px"><h2>Today's orders</h2><div class="tablewrap">${ordRows ? `<table><thead><tr><th class="l">Symbol</th><th>Side</th><th>Type</th><th>Qty</th><th>Price</th><th class="l">Status</th></tr></thead><tbody>${ordRows}</tbody></table>` : '<p class="muted">No orders today.</p>'}</div></div>
+      <div class="card" style="margin-top:14px"><h2>Holdings</h2><div class="tablewrap">${holdRows ? `<table><thead><tr><th class="l">Symbol</th><th>Qty</th><th>Avg price</th><th>LTP</th><th>P&amp;L</th></tr></thead><tbody>${holdRows}</tbody></table>` : '<p class="muted">No holdings.</p>'}</div></div>`;
+    $('#pp-lock').onclick = () => { posPlain = null; location.hash = '#/positions'; route(); };
   }
 
   // ---------------------------------------------------------------- expiry / rollover cross-section

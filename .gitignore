@@ -4,3 +4,7 @@ data/raw/
 data/stockedge/
 __pycache__/
 *.pyc
+
+# Angel One scrip master cache (large, public download, re-fetched daily by fetch_live.py / fetch_positions.py)
+data/_scrip_master_cache.json
+.env
