@@ -1,5 +1,5 @@
 {
-  "iron_condor": {
+  "iron_condor_fixed_params": {
     "n_trades": 54,
     "win_rate_pct": 81.5,
     "total_pnl_pts": 135.5,
@@ -10,7 +10,7 @@
     "best_trade_pts": 88.2,
     "worst_trade_pts": -167.9
   },
-  "debit_spread": {
+  "debit_spread_baseline_sma_rsi": {
     "n_trades": 60,
     "win_rate_pct": 35.0,
     "total_pnl_pts": -426.2,
@@ -20,6 +20,46 @@
     "profit_factor": 0.68,
     "best_trade_pts": 63.8,
     "worst_trade_pts": -55.5
+  },
+  "debit_spread_walkforward_ml": {
+    "n_trades": 43,
+    "win_rate_pct": 37.2,
+    "total_pnl_pts": -83.1,
+    "total_pnl_inr": -6229.0,
+    "avg_pnl_pts": -1.9,
+    "max_drawdown_pts": -370.0,
+    "profit_factor": 0.91,
+    "best_trade_pts": 64.4,
+    "worst_trade_pts": -51.4
+  },
+  "iron_condor_walkforward": {
+    "split_date": "2026-05-22",
+    "best_params_chosen_on_train": {
+      "otm_pct": 0.02,
+      "wing_width": 200
+    },
+    "train_metrics": {
+      "n_trades": 26,
+      "win_rate_pct": 88.5,
+      "total_pnl_pts": 194.6,
+      "total_pnl_inr": 14593.0,
+      "avg_pnl_pts": 7.5,
+      "max_drawdown_pts": -170.6,
+      "profit_factor": 1.53,
+      "best_trade_pts": 77.8,
+      "worst_trade_pts": -170.6
+    },
+    "test_metrics_out_of_sample": {
+      "n_trades": 28,
+      "win_rate_pct": 85.7,
+      "total_pnl_pts": -224.4,
+      "total_pnl_inr": -16831.0,
+      "avg_pnl_pts": -8.0,
+      "max_drawdown_pts": -376.3,
+      "profit_factor": 0.58,
+      "best_trade_pts": 31.7,
+      "worst_trade_pts": -183.2
+    }
   },
   "period": {
     "first_date": "2025-10-13",

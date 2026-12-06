@@ -116,7 +116,14 @@ def _rsi(close: pd.Series, period: int = 14) -> pd.Series:
 
 # --------------------------------------------------------------------------- iron condor
 
-def backtest_iron_condor(closes: pd.Series, chains: dict) -> pd.DataFrame:
+def backtest_iron_condor(closes: pd.Series, chains: dict, otm_pct: float = IC_WING_OTM_PCT,
+                          wing_width: float = IC_WING_WIDTH,
+                          entry_days_before_exp: int = IC_ENTRY_DAYS_BEFORE_EXP,
+                          date_filter: set | None = None) -> pd.DataFrame:
+    """date_filter, if given, restricts which dates may be used as ENTRY days (used by the
+    walk-forward train/test split below) -- open positions are still managed/settled on any
+    date regardless of the filter, since a position entered in-sample doesn't stop existing
+    just because its settlement day falls in the held-out range."""
     trades = []
     dates = sorted(d for d in chains if d in closes.index.strftime("%Y-%m-%d").tolist())
     open_trade = None
@@ -164,11 +171,12 @@ def backtest_iron_condor(closes: pd.Series, chains: dict) -> pd.DataFrame:
                 open_trade = None
 
         # --- look for a new entry ---
-        if open_trade is None and IC_ENTRY_DAYS_BEFORE_EXP - 1 <= dte <= IC_ENTRY_DAYS_BEFORE_EXP + 1:
-            short_call = _nearest_strike(spot * (1 + IC_WING_OTM_PCT))
-            short_put = _nearest_strike(spot * (1 - IC_WING_OTM_PCT))
-            long_call = short_call + IC_WING_WIDTH
-            long_put = short_put - IC_WING_WIDTH
+        can_enter = open_trade is None and (date_filter is None or ds in date_filter)
+        if can_enter and entry_days_before_exp - 1 <= dte <= entry_days_before_exp + 1:
+            short_call = _nearest_strike(spot * (1 + otm_pct))
+            short_put = _nearest_strike(spot * (1 - otm_pct))
+            long_call = short_call + wing_width
+            long_put = short_put - wing_width
             sc, lc = _leg_price(lookup, short_call, "ce"), _leg_price(lookup, long_call, "ce")
             sp, lp = _leg_price(lookup, short_put, "pe"), _leg_price(lookup, long_put, "pe")
             if None not in (sc, lc, sp, lp):
@@ -185,7 +193,12 @@ def backtest_iron_condor(closes: pd.Series, chains: dict) -> pd.DataFrame:
 
 # --------------------------------------------------------------------------- debit spread
 
-def backtest_debit_spread(closes: pd.Series, chains: dict) -> pd.DataFrame:
+def backtest_debit_spread(closes: pd.Series, chains: dict, direction: pd.Series | None = None) -> pd.DataFrame:
+    """If `direction` is given (a pd.Series indexed by date, +1/-1/0 for bullish/bearish/no
+    view -- see nifty_signals.walk_forward_direction), it replaces the baseline SMA20+RSI
+    trend filter below. Keeping both paths lets the two be compared on identical mechanics
+    (same spread width, hold period, stop-loss) -- the entry SIGNAL is the only thing that
+    changes between the baseline and the ML-driven version."""
     sma20 = closes.rolling(20).mean()
     rsi14 = _rsi(closes)
     trades = []
@@ -238,8 +251,12 @@ def backtest_debit_spread(closes: pd.Series, chains: dict) -> pd.DataFrame:
 
         dte_today = (pd.Timestamp(near_exp) - day).days
         if open_trade is None and dte_today >= DS_MIN_DTE_TO_ENTER:
-            bullish = spot > sma20[day] and rsi14.get(day, 50) < 70
-            bearish = spot < sma20[day] and rsi14.get(day, 50) > 30
+            if direction is not None:
+                dv = direction.get(day, 0)
+                bullish, bearish = dv == 1, dv == -1
+            else:
+                bullish = spot > sma20[day] and rsi14.get(day, 50) < 70
+                bearish = spot < sma20[day] and rsi14.get(day, 50) > 30
             if bullish:
                 long_k, short_k, side = _nearest_strike(spot), _nearest_strike(spot) + DS_SPREAD_WIDTH, "ce"
             elif bearish:
@@ -265,6 +282,46 @@ def _spread_value(lookup: dict, trade: dict) -> float | None:
     if lp is None or sp is None:
         return None
     return lp - sp
+
+
+# --------------------------------------------------------------------------- walk-forward validation
+
+IC_PARAM_GRID = [(otm, width) for otm in (0.010, 0.015, 0.020, 0.025) for width in (100, 150, 200, 250)]
+
+
+def walk_forward_iron_condor(closes: pd.Series, chains: dict, param_grid=IC_PARAM_GRID,
+                              train_frac: float = 0.5) -> dict:
+    """Chronological train/test split (not many small folds): with only ~54 trades in the
+    whole history, splitting further would leave too few trades per fold to mean anything.
+    Grid-search OTM%/wing-width on the train half ONLY, then apply that one fixed choice,
+    unchanged, to the held-out test half -- this is the only honest way to tell whether the
+    condor's edge is real or just noise the original fixed parameters happened to fit."""
+    all_dates = sorted(d for d in chains if d in closes.index.strftime("%Y-%m-%d").tolist())
+    split_i = int(len(all_dates) * train_frac)
+    split_date = all_dates[split_i]
+    train_dates, test_dates = set(all_dates[:split_i]), set(all_dates[split_i:])
+
+    best = None
+    for otm, width in param_grid:
+        trades = backtest_iron_condor(closes, chains, otm_pct=otm, wing_width=width,
+                                       date_filter=train_dates)
+        trades = trades[trades["entry"].isin(train_dates)]
+        m = summarise(trades)
+        score = m.get("profit_factor") if m.get("profit_factor") is not None else -1
+        if best is None or score > best["score"]:
+            best = {"otm_pct": otm, "wing_width": width, "score": score, "train_metrics": m}
+
+    test_trades = backtest_iron_condor(closes, chains, otm_pct=best["otm_pct"],
+                                        wing_width=best["wing_width"], date_filter=test_dates)
+    test_trades = test_trades[test_trades["entry"].isin(test_dates)]
+
+    return {
+        "split_date": split_date,
+        "best_params": {"otm_pct": best["otm_pct"], "wing_width": best["wing_width"]},
+        "train_metrics": best["train_metrics"],
+        "test_metrics": summarise(test_trades),
+        "test_trades": test_trades,
+    }
 
 
 # --------------------------------------------------------------------------- comparison
@@ -293,25 +350,55 @@ def summarise(trades: pd.DataFrame) -> dict:
 
 
 if __name__ == "__main__":
+    import nifty_signals
+
     closes = load_nifty_closes()
     chains = load_nifty_chains()
     print(f"Loaded {len(closes)} days of NIFTY closes, {len(chains)} days of cached chains")
 
     ic_trades = backtest_iron_condor(closes, chains)
-    ds_trades = backtest_debit_spread(closes, chains)
+    ds_baseline_trades = backtest_debit_spread(closes, chains)
 
-    print("\n=== Iron Condor ===")
+    print("\n=== Iron Condor (fixed params, full history) ===")
     print(json.dumps(summarise(ic_trades), indent=2))
-    print("\n=== Debit Spread ===")
-    print(json.dumps(summarise(ds_trades), indent=2))
+    print("\n=== Debit Spread (baseline: SMA20+RSI) ===")
+    print(json.dumps(summarise(ds_baseline_trades), indent=2))
+
+    print("\nBuilding NIFTY OI/PCR feature set for the walk-forward direction model...")
+    features = nifty_signals.build_nifty_features(closes, chains)
+    direction = nifty_signals.walk_forward_direction(features, closes)
+    n_calls = int((direction != 0).sum())
+    print(f"Walk-forward model took a directional view on {n_calls} of {len(direction)} days "
+          f"(first {nifty_signals.MIN_TRAIN_DAYS} days have no view -- training window)")
+    ds_ml_trades = backtest_debit_spread(closes, chains, direction=direction)
+
+    print("\n=== Debit Spread (walk-forward OI/PCR model) ===")
+    print(json.dumps(summarise(ds_ml_trades), indent=2))
+
+    print("\nWalk-forward validating iron condor parameters (train/test split)...")
+    ic_wf = walk_forward_iron_condor(closes, chains)
+    print(f"Split date: {ic_wf['split_date']} | chosen on train: {ic_wf['best_params']}")
+    print("--- train (in-sample, used to choose params) ---")
+    print(json.dumps(ic_wf["train_metrics"], indent=2))
+    print("--- test (out-of-sample, params applied blind) ---")
+    print(json.dumps(ic_wf["test_metrics"], indent=2))
 
     out_dir = Path(__file__).resolve().parent.parent / "research"
     out_dir.mkdir(exist_ok=True)
     ic_trades.to_csv(out_dir / "iron_condor_trades.csv", index=False)
-    ds_trades.to_csv(out_dir / "debit_spread_trades.csv", index=False)
+    ds_baseline_trades.to_csv(out_dir / "debit_spread_baseline_trades.csv", index=False)
+    ds_ml_trades.to_csv(out_dir / "debit_spread_ml_trades.csv", index=False)
+    ic_wf["test_trades"].to_csv(out_dir / "iron_condor_walkforward_test_trades.csv", index=False)
     (out_dir / "backtest_summary.json").write_text(json.dumps({
-        "iron_condor": summarise(ic_trades),
-        "debit_spread": summarise(ds_trades),
+        "iron_condor_fixed_params": summarise(ic_trades),
+        "debit_spread_baseline_sma_rsi": summarise(ds_baseline_trades),
+        "debit_spread_walkforward_ml": summarise(ds_ml_trades),
+        "iron_condor_walkforward": {
+            "split_date": ic_wf["split_date"],
+            "best_params_chosen_on_train": ic_wf["best_params"],
+            "train_metrics": ic_wf["train_metrics"],
+            "test_metrics_out_of_sample": ic_wf["test_metrics"],
+        },
         "period": {"first_date": str(closes.index.min().date()), "last_date": str(closes.index.max().date())},
-    }, indent=2))
+    }, indent=2, default=str))
     print(f"\nWrote trade logs + summary to {out_dir}/")
