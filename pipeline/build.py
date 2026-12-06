@@ -192,11 +192,20 @@ def load_nse_panel() -> pd.DataFrame:
                 print(f"  skip {ds}: {e}")
                 continue
             df.to_csv(cache, index=False)
-            if ds in raw_days:  # raw FO file is confirmed present right now -- cache its chain
-                try:
-                    cache_option_chain_if_missing(day)
-                except Exception as e:
-                    print(f"  Warning: could not cache option chain for {ds}: {e}")
+        if ds in raw_days:
+            # Raw FO file is confirmed present right now -- cache its option chain. This is
+            # deliberately OUTSIDE the "if df is None" branch above: fetch_nse.py's fetch_day()
+            # re-downloads just the 'fo' file for a day whose summary is *already* cached but
+            # whose chain cache is still missing (see its "only the option chain cache is still
+            # missing" comment) -- i.e. the normal backfill path is exactly the case where df is
+            # NOT None here. Gating this call on "df is None" meant it could only ever fire on a
+            # day's very first-ever summarisation, which made the backfill path fetch_nse.py was
+            # built to support dead code in practice: data/daily_optionchain never actually filled
+            # in for any day whose summary CSV had already been committed by an earlier run.
+            try:
+                cache_option_chain_if_missing(day)
+            except Exception as e:
+                print(f"  Warning: could not cache option chain for {ds}: {e}")
         frames.append(df)
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
@@ -531,9 +540,13 @@ def main(demo=False):
 
 
 def _extract_option_chains(fo_path: Path) -> dict:
-    """Strike-wise CE/PE chain (near 3 expiries) for every F&O stock, from one day's raw FO file."""
+    """Strike-wise CE/PE chain (near 3 expiries) for every F&O stock AND NSE index (NIFTY,
+    BANKNIFTY, FINNIFTY, MIDCPNIFTY, NIFTYNXT50 -- whichever trade that day), from one day's
+    raw FO file. Index rows (inst "IDO") are already in the same bhavcopy file as stock options
+    ("STO") -- they were just being filtered out before. SENSEX/BANKEX are BSE instruments and
+    are not in this (NSE) file at all; they'd need a separate BSE data source."""
     opt = read_fo(fo_path)
-    opt = opt[opt["inst"] == "STO"]
+    opt = opt[opt["inst"].isin(["STO", "IDO"])]
     by_sym = {}
     for sym, g in opt.groupby("sym"):
         expiries = sorted(g["expiry"].dropna().unique())[:3]
