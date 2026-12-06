@@ -1,0 +1,28 @@
+{
+  "iron_condor": {
+    "n_trades": 54,
+    "win_rate_pct": 81.5,
+    "total_pnl_pts": 135.5,
+    "total_pnl_inr": 10166.0,
+    "avg_pnl_pts": 2.5,
+    "max_drawdown_pts": -377.0,
+    "profit_factor": 1.11,
+    "best_trade_pts": 88.2,
+    "worst_trade_pts": -167.9
+  },
+  "debit_spread": {
+    "n_trades": 60,
+    "win_rate_pct": 35.0,
+    "total_pnl_pts": -426.2,
+    "total_pnl_inr": -31965.0,
+    "avg_pnl_pts": -7.1,
+    "max_drawdown_pts": -586.2,
+    "profit_factor": 0.68,
+    "best_trade_pts": 63.8,
+    "worst_trade_pts": -55.5
+  },
+  "period": {
+    "first_date": "2025-10-13",
+    "last_date": "2026-12-04"
+  }
+}
