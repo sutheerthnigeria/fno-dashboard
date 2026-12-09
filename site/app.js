@@ -164,6 +164,7 @@
     if (page === 'watchlist') return watchlistPage(app);
     if (page === 'positions') return positionsPage(app);
     if (page === 'signals') return signalsPage(app);
+    if (page === 'research') return researchPage(app);
     if (page === 'expiry') return expiryPage(app);
     return marketPage(app);
   }
@@ -673,6 +674,116 @@
         <div class="note" style="margin-bottom:10px">${sig.scores.length} F&amp;O stocks ranked by estimated chance of a big move tomorrow, from today's option/OI setup · computed for ${esc(sig.date)}. "Lean" only shows when the flagged factors' directional splits broadly agree and sit clearly away from the ${sig.base_up_pct ?? lf.base_up_pct}% baseline — most days it won't, and that's the honest result, not a bug.</div>
         <div class="tablewrap"><table><thead><tr><th class="l">Stock</th><th class="l">Name</th><th>Est. chance</th><th>Lean</th><th class="l">Why it's flagged</th></tr></thead><tbody>${sigRows}</tbody></table></div>
       </div>`;
+  }
+
+  // ---------------------------------------------------------------- research
+  function researchPage(app) {
+    app.innerHTML = `<h1>🧪 Research</h1><div class="card"><p class="muted" style="margin:0">Loading…</p></div>`;
+    getJSON('research.json').then(
+      d => renderResearch(app, d),   // a bug in here should surface in the console, not look like "not built yet"
+      () => {
+        app.innerHTML = `<h1>🧪 Research</h1><div class="placeholder">Not built yet. Run pipeline/backtest.py and/or pipeline/indicator_backtest.py (the "Price history backfill" GitHub Action does this), then pipeline/build_research_page.py.</div>`;
+      });
+  }
+
+  function renderResearch(app, d) {
+    const tile = (k, v, s = '') => `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+    const o = d.options || {};
+    const pts = v => v == null ? '–' : `${v > 0 ? '+' : ''}${nf(v, 1)} pts`;
+
+    const stratCard = (title, m, note = '') => !m ? '' : `
+      <div class="card">
+        <h3 style="margin-top:0">${esc(title)}</h3>
+        ${note ? `<div class="note" style="margin-bottom:8px">${esc(note)}</div>` : ''}
+        <div class="tiles">
+          ${tile('Trades', m.n_trades)}
+          ${tile('Win rate', nf(m.win_rate_pct, 1) + '%')}
+          ${tile('Total P&amp;L', pts(m.total_pnl_pts), m.total_pnl_inr != null ? `₹${ni(m.total_pnl_inr)}` : '')}
+          ${tile('Profit factor', nf(m.profit_factor, 2), m.profit_factor >= 1 ? 'gross win ÷ gross loss' : '&lt; 1 = net loser')}
+          ${tile('Max drawdown', pts(m.max_drawdown_pts))}
+          ${tile('Best / worst trade', `${pts(m.best_trade_pts)} / ${pts(m.worst_trade_pts)}`)}
+        </div>
+      </div>`;
+
+    const wf = o.iron_condor_walkforward;
+    const isum = d.indicator_summary;
+
+    app.innerHTML = `
+      <h1>🧪 Research</h1>
+      <div class="note" style="margin-bottom:14px">Backtests and parameter sweeps from the quant research pipeline — analysis only, this is not investment advice and nothing here is a live trading system. Every "best" result below is checked on a held-out test period it was never optimised on; where a result doesn't hold up on test, that's reported plainly, not hidden.</div>
+
+      <h2>Options strategies${o.period ? ` <span class="muted" style="font-weight:400;font-size:13px">NIFTY, ${esc(o.period.first_date)} → ${esc(o.period.last_date)}</span>` : ''}</h2>
+      <div class="grid g2">
+        ${stratCard('Iron condor (fixed params, full history)', o.iron_condor_fixed_params)}
+        ${stratCard('Debit spread — baseline (SMA/RSI filter)', o.debit_spread_baseline_sma_rsi)}
+        ${stratCard('Debit spread — walk-forward ML direction', o.debit_spread_walkforward_ml, 'Replaces the SMA/RSI filter with a logistic-regression direction model retrained every 10 days on strictly past OI/PCR data.')}
+      </div>
+      ${wf ? `
+      <div class="card" style="margin-top:16px;border-color:#e0575755">
+        <h2 style="margin-top:0">Iron condor — walk-forward validation</h2>
+        <div class="note" style="margin-bottom:8px">Split at ${esc(wf.split_date)}. Parameters (${nf(wf.best_params_chosen_on_train.otm_pct * 100, 1)}% OTM, ${wf.best_params_chosen_on_train.wing_width}pt wings) were chosen using only the train half below, then applied unchanged — blind — to the test half.</div>
+        <div class="grid g2">
+          ${stratCard('Train (in-sample)', wf.train_metrics)}
+          ${stratCard('Test (out-of-sample, blind)', wf.test_metrics_out_of_sample)}
+        </div>
+        <div class="note" style="margin-top:8px"><b>Profit factor ${nf(wf.train_metrics.profit_factor, 2)} on train fell to ${nf(wf.test_metrics_out_of_sample.profit_factor, 2)} on test</b> — the edge found on train did not survive out-of-sample. Not validated for real capital.</div>
+      </div>` : ''}
+
+      <h2 style="margin-top:22px">Indicator parameter sweep${isum ? ` <span class="muted" style="font-weight:400;font-size:13px">NIFTY 50, ${esc(isum.first_date)} → ${esc(isum.last_date)}</span>` : ''}</h2>
+      <div class="note" style="margin-bottom:10px">Sweeps SMA/EMA across every period 1–400, a 52-week high/low event study, and an RSI(14) threshold grid. Each is split chronologically: the "best" parameter is chosen only on the train half; the chart and tables below show what that choice actually did on the test half it never saw.</div>
+
+      <div class="card">
+        <div class="row spread" style="flex-wrap:wrap;gap:8px">
+          <h3 style="margin:0">Moving-average edge by period</h3>
+          <div class="row">
+            <select id="ma-kind"><option value="sma">SMA</option><option value="ema">EMA</option></select>
+            <select id="ma-h"><option value="5">5-day forward</option><option value="10" selected>10-day forward</option><option value="20">20-day forward</option></select>
+          </div>
+        </div>
+        <div class="note" style="margin:8px 0">Edge = average forward return when price is above the moving average minus when it's below. Where the train line (orange) shows a spike the test line (blue) doesn't, that spike is noise from sweeping 400 periods, not a real effect.</div>
+        <div id="ma-chart" class="chart"></div>
+        <div id="ma-note" class="note" style="margin-top:8px"></div>
+      </div>
+
+      <div class="grid g2" style="margin-top:16px">
+        <div class="card"><h3 style="margin-top:0">52-week highs/lows</h3><div class="note" style="margin-bottom:8px">Forward returns after a new 52-week high or low, vs. the unconditional baseline.</div><div id="hl-tbl"></div></div>
+        <div class="card"><h3 style="margin-top:0">RSI(14) threshold crosses</h3><div class="note" style="margin-bottom:8px">Forward returns after RSI crosses up through a low threshold (oversold bounce) or down through a high one (overbought fade).</div><div id="rsi-tbl"></div></div>
+      </div>
+
+      <div class="note" style="margin-top:14px">Full trade-level CSVs and the raw sweep data (every period × horizon × split, not just the summary) are in the <code>research/</code> folder of the repo.</div>`;
+
+    const drawMA = () => {
+      const kind = $('#ma-kind').value, h = +$('#ma-h').value;
+      const rows = (d.ma_sweep || []).filter(r => r.kind === kind && r.horizon === h);
+      const train = rows.filter(r => r.split === 'train').sort((a, b) => a.period - b.period);
+      const test = rows.filter(r => r.split === 'test').sort((a, b) => a.period - b.period);
+      chart($('#ma-chart'), {
+        tooltip: { ...tooltipStyle(), trigger: 'axis' },
+        legend: { data: ['Train', 'Test'], textStyle: { color: css('--text-secondary') }, top: 0 },
+        grid: { left: 56, right: 16, top: 36, bottom: 40 },
+        xAxis: { type: 'value', name: 'MA period (days)', nameLocation: 'middle', nameGap: 26, ...axisStyle() },
+        yAxis: { type: 'value', name: 'Edge %', ...axisStyle() },
+        series: [
+          { name: 'Train', type: 'line', showSymbol: false, data: train.map(r => [r.period, r.edge_pct]), lineStyle: { color: css('--s2') } },
+          { name: 'Test', type: 'line', showSymbol: false, data: test.map(r => [r.period, r.edge_pct]), lineStyle: { color: css('--s1') } },
+        ]
+      });
+      const s = isum && isum.ma_sweep && isum.ma_sweep[kind] && isum.ma_sweep[kind][h + 'd'];
+      $('#ma-note').innerHTML = s ? `Best period by train: <b>${s.best_period_by_train}</b> — train edge ${nf(s.train_edge_pct, 2)}%, test edge ${s.test_edge_pct == null ? '–' : nf(s.test_edge_pct, 2) + '%'}. Median |edge| across all 400 periods on train: ${nf(s.median_abs_edge_all_periods_train_pct, 2)}%. <i>${esc(s.note)}</i>` : '<span class="muted">No summary available.</span>';
+    };
+    $('#ma-kind').onchange = drawMA;
+    $('#ma-h').onchange = drawMA;
+    drawMA();
+
+    const hlRows = (d.high_low_52w || []).slice().sort((a, b) => a.horizon - b.horizon || a.event.localeCompare(b.event));
+    $('#hl-tbl').innerHTML = hlRows.length ? `<div class="tablewrap"><table><thead><tr><th class="l">Event</th><th>Horizon</th><th class="l">Split</th><th>n</th><th>Mean fwd</th><th>Baseline</th><th>Edge</th><th>Win rate</th></tr></thead><tbody>
+      ${hlRows.map(r => `<tr><td class="l">${esc(r.event.replace(/_/g, ' '))}</td><td>${r.horizon}d</td><td class="l">${esc(r.split)}</td><td>${r.n}</td><td>${pct(r.mean_fwd_pct, 1)}</td><td>${pct(r.baseline_mean_fwd_pct, 1)}</td><td>${pct(r.edge_vs_baseline_pct, 1)}</td><td>${nf(r.win_rate_pct, 1)}%</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="muted">No data yet.</div>';
+
+    const rsiRows = (d.rsi || []).slice().sort((a, b) => a.horizon - b.horizon || a.threshold - b.threshold);
+    $('#rsi-tbl').innerHTML = rsiRows.length ? `<div class="tablewrap"><table><thead><tr><th>Thr.</th><th class="l">Direction</th><th>Horizon</th><th class="l">Split</th><th>n</th><th>Edge</th><th>Win rate</th></tr></thead><tbody>
+      ${rsiRows.map(r => `<tr><td>${r.threshold}</td><td class="l">${esc(r.direction.replace(/_/g, ' '))}</td><td>${r.horizon}d</td><td class="l">${esc(r.split)}</td><td>${r.n}</td><td>${pct(r.edge_vs_baseline_pct, 1)}</td><td>${nf(r.win_rate_pct, 1)}%</td></tr>`).join('')}
+      </tbody></table></div>` : '<div class="muted">No data yet.</div>';
   }
 
   function watchlistPage(app) {
