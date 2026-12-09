@@ -61,6 +61,39 @@ FNO_ROOT=/tmp/demo python pipeline/make_demo_data.py --days 300   # simulated fi
 FNO_ROOT=/tmp/demo python pipeline/build.py --demo                 # site shows a DEMO banner
 ```
 
+## Long-horizon price history, per-stock risk/return metrics, and indicator backtests
+
+`data/daily/` only goes back to when this dashboard started tracking F&O (Oct 2025) — not
+enough for a 5-year return, a real CAGR, or a 400-day EMA. `pipeline/fetch_price_history.py`
+fills that gap by walking NSE's own cash-market and index archives day by day (as far back as
+`--years` asks for; NSE's cash bhavcopy only exists as UDiFF from 29 Jul 2024 and in an older
+legacy format before that, both handled), and caches one compact JSON per symbol under
+`data/price_history/` (not the raw per-day files — those are parsed in-memory and discarded).
+
+```
+Actions tab → Price history backfill → Run workflow → years: 6   (one-time; later runs are incremental)
+```
+
+From that history:
+- `pipeline/stock_metrics.py` → `data/stock_metrics.json`: annualised volatility, daily std
+  dev, 1Y/3Y/5Y returns, 3Y/5Y/since-inception CAGR, beta and correlation vs Nifty 50 (trailing
+  2 years), max drawdown, 52-week high/low. Merged into each stock's page (new "Long-term risk
+  & returns" section) and a few columns on the screener. Anything that needs more history than
+  has been backfilled yet is reported as `null`, not guessed.
+- `pipeline/indicator_backtest.py` → `research/indicator_backtest_*.csv` + `_summary.json`: a
+  parameter sweep against NIFTY 50 answering "which number is actually best for this
+  indicator" — SMA/EMA for every period 1–400, 52-week-high/low event study, and an RSI(14)
+  threshold grid — each split chronologically into a train half (where the "best" parameter is
+  chosen) and a test half (where that choice is checked, not re-optimized). Read the module
+  docstring before trusting a single number out of it: sweeping 400 periods and keeping the
+  best one is a multiple-comparisons problem, and the summary reports the median edge across
+  *all* periods alongside the best one specifically so a lone lucky period doesn't read as a
+  real effect.
+
+`daily.yml` keeps `data/price_history/` current incrementally (one more day each run); the
+indicator sweep and the deep multi-year backfill are run manually via the `price_history.yml`
+workflow since they're one-off/occasional, not part of the daily refresh.
+
 ## Option chain
 `pipeline/build.py` now also writes a strike-wise CE/PE chain (near 3 expiries, from the same day's NSE F&O file) to `site/data/optionchain/<SYM>.json`. It shows up automatically as an "Option chain" section on each stock's page — OI, OI change and close price per strike, call and put side by side, with the strike nearest the current price highlighted. This is a daily EOD snapshot (same schedule as the rest of the pipeline), not live.
 

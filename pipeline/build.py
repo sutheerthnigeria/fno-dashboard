@@ -359,6 +359,12 @@ HIST_FIELDS = ["close", "high", "low", "chg", "fut_oi", "oi_chg", "pcr", "deliv_
                "vol_mult", "roll", "basis_pct", "sma20", "sma50", "sma200", "rsi", "oi_trend",
                "call_oi", "put_oi", "max_pain", "top_ce", "top_pe", "max_pain_gap_pct",
                "call_oi_chg_pct", "put_oi_chg_pct"]
+# Long-horizon fields (from data/stock_metrics.json / data/price_history/) surfaced on the
+# screener and watch-list, distinct names from the short-window r_1y/beta/hi52/lo52 the
+# F&O panel already computes above so neither set overwrites the other.
+LONG_METRIC_SCREENER_FIELDS = ["data_years", "ann_volatility_pct", "r_1y_pct", "r_3y_pct",
+                               "r_5y_pct", "cagr_3y_pct", "cagr_5y_pct", "beta_nifty50",
+                               "max_drawdown_pct", "off_52w_high_pct", "off_52w_low_pct"]
 
 
 SECTOR_MAP = ROOT / "data" / "sectors.csv"
@@ -405,6 +411,18 @@ def main(demo=False):
     latest = [{f: clean(r.get(f)) for f in LATEST_FIELDS if f in cur.columns}
               for r in cur.sort_values("sym").to_dict("records")]
 
+    # long-horizon risk/return metrics (from pipeline/stock_metrics.py, which runs off
+    # data/price_history/ -- several years of NSE cash-market closes -- rather than this
+    # build's own ~1-year F&O panel). Optional: absent until fetch_price_history.py has
+    # been run at least once, so everything degrades gracefully without it.
+    long_metrics_path = ROOT / "data" / "stock_metrics.json"
+    long_metrics = json.loads(long_metrics_path.read_text()) if long_metrics_path.exists() else {}
+    if long_metrics:
+        for rec in latest:
+            lm = long_metrics.get(rec.get("sym"))
+            if lm:
+                rec.update({k: lm[k] for k in LONG_METRIC_SCREENER_FIELDS if k in lm})
+
     # per-stock history
     hist_dir = SITE_DATA / "history"
     if hist_dir.exists():
@@ -436,6 +454,8 @@ def main(demo=False):
         for f in HIST_FIELDS:
             if f in g:
                 h[f] = [clean(v) for v in g[f]]
+        if sym in long_metrics:
+            h["risk_metrics"] = long_metrics[sym]
         dump(hist_dir / f"{re.sub(r'[^A-Za-z0-9_-]', '_', sym)}.json", h)
 
     # sectors

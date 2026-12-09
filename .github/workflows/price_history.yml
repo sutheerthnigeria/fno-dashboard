@@ -1,0 +1,49 @@
+name: Price history backfill
+
+# One-off / occasional job: walks NSE's cash-market + index archives back several years to
+# seed data/price_history/ (long-horizon closes per stock + Nifty 50 benchmark), which
+# pipeline/stock_metrics.py turns into per-stock volatility/returns/CAGR/beta/52-week stats
+# and pipeline/indicator_backtest.py uses for EMA/SMA/RSI/52-week-high-low parameter sweeps.
+# daily.yml already does the cheap day-by-day incremental update; this workflow is for the
+# initial deep backfill (or widening the window later), which can take a while since it
+# walks one trading day at a time over NSE's archives.
+
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Years to backfill (leave blank for an incremental-only run)"
+        default: "6"
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Fetch long-horizon price history
+        run: python pipeline/fetch_price_history.py ${{ github.event.inputs.years && format('--years {0}', github.event.inputs.years) || '' }}
+      - name: Compute per-stock risk/return metrics
+        run: python pipeline/stock_metrics.py
+      - name: EMA/SMA/RSI/52-week indicator parameter sweep (NIFTY 50)
+        run: python pipeline/indicator_backtest.py
+        continue-on-error: true
+      - name: Rebuild site data
+        run: python pipeline/build.py
+      - name: Commit data
+        run: |
+          git config user.name "fno-bot"
+          git config user.email "fno-bot@users.noreply.github.com"
+          git add data/price_history data/stock_metrics.json research/indicator_backtest_*.csv research/indicator_backtest_summary.json site/data
+          git diff --cached --quiet || git commit -m "Price history backfill $(date -u +%F)"
+          git push

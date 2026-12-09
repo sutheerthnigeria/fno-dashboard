@@ -177,7 +177,8 @@
       <div class="row spread"><div><h1>Market pulse</h1><div class="muted">${esc(m.date)} · ${m.n} F&amp;O stocks · ${m.n_days} days of history · source: ${m.source === 'nse' ? 'NSE files' : 'StockEdge CSV only'}</div></div></div>
       <div class="tiles" style="margin:14px 0">
         <div class="tile"><div class="k">Advances / declines</div><div class="v"><span class="up">${m.adv}</span> / <span class="down">${m.dec}</span></div></div>
-        ${TRENDS.slice(0, 4).map(t => `<div class="tile"><div class="k"><span class="dot" style="background:${trendColor(t)}"></span> ${t}</div><div class="v">${tc[t] || 0}</div><div class="s">stocks</div></div>`).join('')}
+        ${TRENDS.map(t => `<div class="tile"><div class="k"><span class="dot" style="background:${trendColor(t)}"></span> ${t}</div><div class="v">${tc[t] || 0}</div><div class="s">stocks</div></div>`).join('')}
+        ${tc['n/a'] ? `<div class="tile"><div class="k"><span class="dot" style="background:var(--text-muted)"></span> No OI data</div><div class="v">${tc['n/a']}</div><div class="s">stocks</div></div>` : ''}
         <div class="tile"><div class="k">Median PCR</div><div class="v">${nf(m.pcr_median)}</div></div>
         <div class="tile"><div class="k">Nearest expiry</div><div class="v">${m.expiry ? esc(m.expiry.slice(5)) : '–'}</div><div class="s">${m.dte != null ? m.dte + ' days left' : ''}</div></div>
       </div>${expiryNote}
@@ -230,10 +231,10 @@
 
   function sectorTable(el) {
     const rows = S.sectors;
-    const lg = `<div class="legend" style="margin-bottom:6px">OI trend counts: ${TRENDS.slice(0, 4).map(t => `<span><span class="dot" style="background:${trendColor(t)}"></span> ${t}</span>`).join('')}</div>`;
+    const lg = `<div class="legend" style="margin-bottom:6px">OI trend counts (all stocks in sector, incl. Neutral / no-data): ${TRENDS.map(t => `<span><span class="dot" style="background:${trendColor(t)}"></span> ${t}</span>`).join('')}</div>`;
     el.innerHTML = lg + `<div class="tablewrap"><table><thead><tr><th>Sector</th><th>Stocks</th><th>Avg price chg</th><th>Up / down</th><th>Avg OI chg</th><th>1 week</th><th>1 month</th><th>% above 50-DMA</th><th>Median PCR</th><th class="l">OI trends</th></tr></thead><tbody>
       ${rows.map(s => `<tr><td><a href="#/sector/${encodeURIComponent(s.sector)}">${esc(s.sector)}</a></td><td>${s.n}</td><td>${pct(s.chg)}</td><td><span class="up">${s.adv}</span> / <span class="down">${s.dec}</span></td><td>${pct(s.oi_chg)}</td><td>${pct(s.r_1w)}</td><td>${pct(s.r_1m)}</td><td>${s.above_sma50 == null ? '–' : nf(s.above_sma50, 0) + '%'}</td><td>${nf(s.pcr)}</td>
-      <td class="l">${TRENDS.slice(0, 4).filter(t => s.trends[t]).map(t => `<span class="chip" title="${t}"><span class="dot" style="background:${trendColor(t)}"></span> ${s.trends[t]}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>`;
+      <td class="l">${TRENDS.filter(t => s.trends[t]).map(t => `<span class="chip" title="${t}"><span class="dot" style="background:${trendColor(t)}"></span> ${s.trends[t]}</span>`).join('')}${s.trends['n/a'] ? `<span class="chip" title="No OI data"><span class="dot" style="background:var(--text-muted)"></span> ${s.trends['n/a']}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
   }
 
   // ---------------------------------------------------------------- screener
@@ -252,6 +253,12 @@
     ['r_1w', '1W', r => pct(r.r_1w, 1)], ['r_1m', '1M', r => pct(r.r_1m, 1)], ['r_3m', '3M', r => pct(r.r_3m, 1)], ['r_1y', '1Y', r => pct(r.r_1y, 1)],
     ['rsi', 'RSI', r => nf(r.rsi, 0)], ['rv20', 'Vol 20D %', r => nf(r.rv20, 0)], ['beta', 'Beta', r => nf(r.beta)],
     ['dist_hi52', 'From 52W high', r => pct(r.dist_hi52, 1)],
+    ['ann_volatility_pct', 'Volatility (ann.)', r => r.ann_volatility_pct == null ? '–' : nf(r.ann_volatility_pct, 0) + '%'],
+    ['r_1y_pct', '1Y (long)', r => r.r_1y_pct == null ? '–' : pct(r.r_1y_pct, 1)],
+    ['r_5y_pct', '5Y', r => r.r_5y_pct == null ? '–' : pct(r.r_5y_pct, 1)],
+    ['cagr_5y_pct', 'CAGR 5Y', r => r.cagr_5y_pct == null ? '–' : pct(r.cagr_5y_pct, 1)],
+    ['beta_nifty50', 'Beta (2Y)', r => r.beta_nifty50 == null ? '–' : nf(r.beta_nifty50)],
+    ['max_drawdown_pct', 'Max drawdown', r => r.max_drawdown_pct == null ? '–' : nf(r.max_drawdown_pct, 1) + '%'],
   ];
 
   function screenerPage(app, preset = {}) {
@@ -389,6 +396,25 @@
         <div class="range-bar"><div class="range-fill" style="left:0;width:${((r.close - r.lo52) / (r.hi52 - r.lo52) * 100).toFixed(1)}%"></div><div class="range-thumb" style="left:${((r.close - r.lo52) / (r.hi52 - r.lo52) * 100).toFixed(1)}%"></div></div>
         <div style="font-size:11px;color:var(--text-muted);margin-top:5px">Current price sits at ${((r.close - r.lo52) / (r.hi52 - r.lo52) * 100).toFixed(0)}% of the 52-week range</div>
       </div>` : ''}
+
+      <h2 style="margin-top:18px">Long-term risk &amp; returns</h2>
+      ${h && h.risk_metrics ? (() => { const m = h.risk_metrics; return `
+      <div class="note">From ${esc(m.first_date)} to ${esc(m.last_date)} (${nf(m.data_years, 1)} years of NSE price history). Beta/correlation use the trailing 2 years.</div>
+      <div class="tiles" style="margin-top:6px">
+        ${tile('Ann. volatility', m.ann_volatility_pct == null ? '–' : nf(m.ann_volatility_pct, 1) + '%', 'std dev of daily returns × √252')}
+        ${tile('Daily std dev', m.daily_std_pct == null ? '–' : nf(m.daily_std_pct, 2) + '%', 'typical one-day move')}
+        ${tile('1 year return', m.r_1y_pct == null ? 'n/a yet' : pct(m.r_1y_pct, 1))}
+        ${tile('3 year return', m.r_3y_pct == null ? 'n/a yet' : pct(m.r_3y_pct, 1))}
+        ${tile('5 year return', m.r_5y_pct == null ? 'n/a yet' : pct(m.r_5y_pct, 1), m.r_5y_pct == null ? 'needs 5 years of history' : '')}
+        ${tile('CAGR (3Y)', m.cagr_3y_pct == null ? 'n/a yet' : pct(m.cagr_3y_pct, 1))}
+        ${tile('CAGR (5Y)', m.cagr_5y_pct == null ? 'n/a yet' : pct(m.cagr_5y_pct, 1), m.cagr_5y_pct == null ? 'needs 5 years of history' : '')}
+        ${tile('CAGR (since data start)', m.cagr_since_pct == null ? '–' : pct(m.cagr_since_pct, 1))}
+        ${tile('Beta vs Nifty 50', m.beta_nifty50 == null ? '–' : nf(m.beta_nifty50), 'trailing 2 years')}
+        ${tile('Correlation vs Nifty 50', m.corr_nifty50 == null ? '–' : nf(m.corr_nifty50))}
+        ${tile('Max drawdown', m.max_drawdown_pct == null ? '–' : nf(m.max_drawdown_pct, 1) + '%', 'largest peak-to-trough fall, full history')}
+        ${tile('52W high / low', m.high_52w == null ? '–' : `₹${nf(m.high_52w)} / ₹${nf(m.low_52w)}`)}
+        ${tile('From 52W high/low', m.off_52w_high_pct == null ? '–' : `${pct(m.off_52w_high_pct, 1)} / ${pct(m.off_52w_low_pct, 1)}`)}
+      </div>`; })() : `<div class="placeholder">No long-horizon price history yet for this stock — run pipeline/fetch_price_history.py to backfill it (separate from the day-to-day F&amp;O pipeline above, which only covers the last ~${S.market.n_days || 'N'} days).</div>`}
 
       ${h ? `<div class="card" style="margin-top:16px"><div class="row spread"><h2>Price</h2><div class="row" id="rng">${['3M', '6M', '1Y', 'All'].map((x, i) => `<button data-r="${x}" class="${i === 1 ? 'on' : ''}">${x}</button>`).join('')}</div></div><div id="c-price" class="chart"></div></div>
       <div class="grid g2" style="margin-top:16px">

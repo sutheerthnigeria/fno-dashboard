@@ -34,6 +34,12 @@ jobs:
       - run: pip install -r requirements.txt
       - name: Download NSE files
         run: python pipeline/fetch_nse.py --days ${{ github.event.inputs.days || '10' }}
+      - name: Incremental price-history update (long-horizon per-stock metrics)
+        run: python pipeline/fetch_price_history.py
+        continue-on-error: true   # years of archived NSE files; don't let a flaky old date block the daily build
+      - name: Recompute per-stock risk/return metrics
+        run: python pipeline/stock_metrics.py
+        continue-on-error: true
       - name: Build site data
         run: python pipeline/build.py --prune-raw
       - name: Fetch NSE news
@@ -43,7 +49,7 @@ jobs:
         run: |
           git config user.name "fno-bot"
           git config user.email "fno-bot@users.noreply.github.com"
-          git add data/daily data/daily_optionchain data/missing.json data/sectors.csv data/banlist.json data/tv_technicals.json site/data
+          git add data/daily data/daily_optionchain data/missing.json data/sectors.csv data/banlist.json data/tv_technicals.json data/price_history data/stock_metrics.json site/data
           git diff --cached --quiet || git commit -m "Data update $(date -u +%F)"
           git push
       - uses: actions/upload-pages-artifact@v4
