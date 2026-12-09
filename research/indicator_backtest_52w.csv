@@ -1,0 +1,7 @@
+event,horizon,split,n,mean_fwd_pct,baseline_mean_fwd_pct,edge_vs_baseline_pct,win_rate_pct
+new_52w_high,5,train,67,0.407,0.238,0.168,61.2
+new_52w_high,5,test,67,-0.446,0.238,-0.685,43.3
+new_52w_high,10,train,67,0.973,0.478,0.495,68.7
+new_52w_high,10,test,67,-0.115,0.478,-0.594,50.7
+new_52w_high,20,train,67,1.699,0.928,0.77,64.2
+new_52w_high,20,test,67,0.527,0.928,-0.401,58.2

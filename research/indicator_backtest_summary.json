@@ -1,0 +1,98 @@
+{
+  "instrument": "NIFTY50",
+  "n_days": 1480,
+  "first_date": "2020-12-09",
+  "last_date": "2026-12-08",
+  "train_frac": 0.5,
+  "ma_sweep": {
+    "sma": {
+      "5d": {
+        "best_period_by_train": 393,
+        "train_edge_pct": -1.292,
+        "test_edge_pct": -0.329,
+        "median_abs_edge_all_periods_train_pct": 0.528,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      },
+      "10d": {
+        "best_period_by_train": 322,
+        "train_edge_pct": -2.24,
+        "test_edge_pct": -0.588,
+        "median_abs_edge_all_periods_train_pct": 1.121,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      },
+      "20d": {
+        "best_period_by_train": 387,
+        "train_edge_pct": -5.087,
+        "test_edge_pct": -1.331,
+        "median_abs_edge_all_periods_train_pct": 2.76,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      }
+    },
+    "ema": {
+      "5d": {
+        "best_period_by_train": 387,
+        "train_edge_pct": -1.534,
+        "test_edge_pct": -0.483,
+        "median_abs_edge_all_periods_train_pct": 0.464,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      },
+      "10d": {
+        "best_period_by_train": 387,
+        "train_edge_pct": -2.543,
+        "test_edge_pct": -0.827,
+        "median_abs_edge_all_periods_train_pct": 1.057,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      },
+      "20d": {
+        "best_period_by_train": 387,
+        "train_edge_pct": -5.777,
+        "test_edge_pct": -1.861,
+        "median_abs_edge_all_periods_train_pct": 2.686,
+        "note": "train edge did not hold up on test -- likely noise from sweeping 400 periods, not a real effect"
+      }
+    }
+  },
+  "high_low_52w": {
+    "5d": {
+      "event": "new_52w_high",
+      "train_edge_vs_baseline_pct": 0.168,
+      "test_edge_vs_baseline_pct": -0.685,
+      "n_train": 67
+    },
+    "10d": {
+      "event": "new_52w_high",
+      "train_edge_vs_baseline_pct": 0.495,
+      "test_edge_vs_baseline_pct": -0.594,
+      "n_train": 67
+    },
+    "20d": {
+      "event": "new_52w_high",
+      "train_edge_vs_baseline_pct": 0.77,
+      "test_edge_vs_baseline_pct": -0.401,
+      "n_train": 67
+    }
+  },
+  "rsi_thresholds": {
+    "5d": {
+      "threshold": 35,
+      "direction": "cross_up_from_oversold",
+      "train_edge_vs_baseline_pct": 0.446,
+      "test_edge_vs_baseline_pct": -0.106,
+      "n_train": 15
+    },
+    "10d": {
+      "threshold": 35,
+      "direction": "cross_up_from_oversold",
+      "train_edge_vs_baseline_pct": 1.339,
+      "test_edge_vs_baseline_pct": -0.51,
+      "n_train": 15
+    },
+    "20d": {
+      "threshold": 35,
+      "direction": "cross_up_from_oversold",
+      "train_edge_vs_baseline_pct": 1.511,
+      "test_edge_vs_baseline_pct": 0.678,
+      "n_train": 15
+    }
+  }
+}
