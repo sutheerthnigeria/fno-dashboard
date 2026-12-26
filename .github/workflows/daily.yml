@@ -42,6 +42,8 @@ jobs:
         continue-on-error: true
       - name: Build site data
         run: python pipeline/build.py --prune-raw
+      - name: Build weekly equity discovery
+        run: python pipeline/equity_discovery.py --bootstrap
       - name: Fetch NSE news
         run: python pipeline/fetch_news.py
         continue-on-error: true
@@ -49,7 +51,7 @@ jobs:
         run: |
           git config user.name "fno-bot"
           git config user.email "fno-bot@users.noreply.github.com"
-          git add data/daily data/daily_optionchain data/missing.json data/sectors.csv data/banlist.json data/tv_technicals.json data/price_history data/stock_metrics.json site/data
+          git add data/equity_discovery data/daily data/daily_optionchain data/missing.json data/sectors.csv data/banlist.json data/tv_technicals.json data/price_history data/stock_metrics.json site/data
           git diff --cached --quiet || git commit -m "Data update $(date -u +%F)"
           git push
       - uses: actions/upload-pages-artifact@v4

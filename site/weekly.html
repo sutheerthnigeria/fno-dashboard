@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weekly discovery</title><link rel="stylesheet" href="style.css"></head>
+<body><header class="top"><a class="brand" href="index.html">F&amp;O Research</a><nav><a href="index.html">Dashboard</a><a href="weekly.html">Weekly discovery</a></nav></header>
+<main class="pad"><h1>Weekly discovery</h1>
+<p class="muted">End-of-day research candidates from the NSE EQ universe. Signals accumulate through the trading week. Minimum average daily traded value proxy ₹1 crore.</p>
+<div class="card pad">
+<label>Week <select id="week"></select></label>
+<label> Category <select id="category"><option value="swing">Swing trading</option><option value="invest">Long-term research</option></select></label>
+<label> Search <input id="search" placeholder="Symbol or sector"></label>
+<p id="summary" class="muted"></p>
+<div class="tablewrap"><table><thead><tr><th>Stock</th><th>Sector</th><th>First seen</th><th>Last signal</th><th>Reasons</th><th>Close at signal</th><th>RSI</th><th>1M vs Nifty</th><th>3Y CAGR</th><th>Review</th></tr></thead><tbody id="rows"></tbody></table></div>
+</div>
+<p class="muted">Long-term candidates are price-based leads. Three-year price CAGR is used when available. A financial quality screen appears when verified inputs are supplied. Review financial statements, valuation, debt, governance and business quality before investing. Signals are not buy recommendations.</p>
+</main><script src="weekly.js"></script></body></html>
