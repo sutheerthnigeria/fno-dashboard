@@ -19,7 +19,7 @@ from config import ROOT
 REQUIRED_ENV = ["SMARTAPI_KEY", "SMARTAPI_CLIENT_CODE", "SMARTAPI_MPIN", "SMARTAPI_TOTP_SECRET"]
 
 SCRIP_MASTER_URL = (
-    "https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json"
+    "https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json"
 )
 SCRIP_MASTER_CACHE = ROOT / "data" / "_scrip_master_cache.json"  # gitignored
 
@@ -45,7 +45,7 @@ def login():
     totp = pyotp.TOTP(creds["SMARTAPI_TOTP_SECRET"]).now()
     session = smart_api.generateSession(creds["SMARTAPI_CLIENT_CODE"], creds["SMARTAPI_MPIN"], totp)
     if not session.get("status"):
-        sys.exit(f"SmartAPI login failed: {session}")
+        sys.exit("SmartAPI login failed")
     return smart_api
 
 

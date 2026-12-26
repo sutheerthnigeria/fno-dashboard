@@ -1,4 +1,4 @@
-name: Angel historical check
+name: Angel directory check
 on:
   push:
     branches: [feature/equity-research-desk]
@@ -6,10 +6,9 @@ on:
 permissions:
   contents: read
 jobs:
-  historical:
-    if: github.repository == 'sutheerthnigeria/fno-dashboard' && github.actor == 'sutheerthnigeria'
-    runs-on: ${{ vars.RESEARCH_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 5
+  directory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,13 +16,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-      - run: pip install -r requirements.txt
-      - name: Compare F&O quote and daily candles in one session
+      - run: pip install -r research/requirements.txt
+      - name: Check published Angel directory without secrets
         working-directory: pipeline
-        env:
-          SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
-          SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
-          SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}
-          SMARTAPI_TOTP_SECRET: ${{ secrets.SMARTAPI_TOTP_SECRET }}
-        run: python ../research/check_angel.py 2>/dev/null
+        run: |
+          python - <<'PY'
+          from smartapi_auth import load_scrip_master, resolve_token
+          import requests
+          try:
+              master = load_scrip_master(max_age_hours=0)
+          except requests.HTTPError as exc:
+              raise SystemExit("Directory HTTP %d" % exc.response.status_code) from None
+          assert resolve_token(master, "NSE", "TCS-EQ") == "11536"
+          assert resolve_token(master, "BSE", "TCS") == "532540"
+          print("Directory verified on both exchanges")
+          PY
