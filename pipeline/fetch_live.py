@@ -77,7 +77,7 @@ def main():
         try:
             resp = smart_api.getMarketData("FULL", {"NSE": chunk})
         except Exception as exc:  # noqa: BLE001
-            print(f"ERROR fetching chunk {i // CHUNK}: {exc}")
+            print(f"ERROR fetching chunk {i // CHUNK}: {type(exc).__name__}")
             continue
         for item in (resp or {}).get("data", {}).get("fetched", []):
             token = item.get("symbolToken")

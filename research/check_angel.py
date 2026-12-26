@@ -12,8 +12,6 @@ from upstox import IST, valid
 def check():
     if not all(os.environ.get(k) for k in angel.SECRETS):
         return "missing_configuration"
-    end = datetime.now(IST).date()-timedelta(days=1)
-    start = end-timedelta(days=14)
     with angel.private_sdk():
         from smartapi_auth import login
         try:
@@ -29,13 +27,19 @@ def check():
         try:
             reply = client.getMarketData("FULL",{"NSE":["11536"]})
             rows = ((reply or {}).get("data") or {}).get("fetched") or []
-            quote = "passed" if any(str(r.get("symbolToken"))=="11536" and (r.get("ltp") or 0)>0
+            quote = "passed" if any(str(r.get("symbolToken"))=="11536" and float(r.get("ltp") or 0)>0
                                     for r in rows) else classify(reply,"empty")
         except Exception as exc:
             quote = classify(exc,"failed")
     print("Angel quote:",quote)
     if quote in ("ip_restricted","throttled","blocked","session_rejected"):
         return quote
+    return check_history(client)
+
+
+def check_history(client):
+    end = datetime.now(IST).date()-timedelta(days=1)
+    start = end-timedelta(days=14)
     with angel.private_sdk():
         for label,venue,token in (("index","NSE","99926000"),("nse","NSE","11536"),("bse","BSE","532540")):
             time.sleep(.6)
