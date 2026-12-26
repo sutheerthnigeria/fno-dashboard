@@ -1,14 +1,12 @@
 name: Angel historical check
 on:
-  push:
-    branches: [feature/equity-research-desk]
-    paths: ['.github/workflows/angel-check.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   historical:
-    if: github.repository == 'sutheerthnigeria/fno-dashboard' && github.actor == 'sutheerthnigeria'
-    runs-on: ubuntu-latest
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ${{ vars.RESEARCH_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
