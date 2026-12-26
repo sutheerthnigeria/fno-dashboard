@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r research/requirements.txt -r research/angel-requirements.txt
-      - name: Verify login and historical candles with redacted diagnostics
+      - name: Check broker connectivity before attempting login and historical reads
         env:
           SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
           SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}

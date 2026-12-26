@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 import os
 import sys
 import time
+import requests
 
 import angel
 from upstox import IST, valid
@@ -13,13 +14,31 @@ def check():
         return "missing_configuration"
     end = datetime.now(IST).date()-timedelta(days=1)
     start = end-timedelta(days=14)
+    try:
+        # Only check transport on the broker's documented HTTPS origin.
+        with requests.get("https://apiconnect.angelone.in/",timeout=(12,18),allow_redirects=False,stream=True) as res:
+            if res.status_code in (429,502,503,504):
+                return "broker_unavailable"
+    except requests.ConnectTimeout:
+        return "origin_connect_timeout"
+    except requests.ReadTimeout:
+        return "origin_read_timeout"
+    except requests.RequestException:
+        return "origin_connection_error"
+    print("Broker HTTPS reachable")
     with angel.private_sdk():
         from smartapi_auth import login
         try:
-            if time.time()%30 > 20:
+            from SmartApi import SmartConnect
+            SmartConnect._default_timeout = 20
+            if time.time()%30 > 12:
                 time.sleep(31-time.time()%30)
             client = login()
         except (Exception,SystemExit) as exc:
+            if isinstance(exc,requests.ConnectTimeout):
+                return "login_connect_timeout"
+            if isinstance(exc,requests.ReadTimeout):
+                return "login_read_timeout"
             return classify(exc,"login_failed")
         for label,venue,token in (("index","NSE","99926000"),("nse","NSE","11536"),("bse","BSE","532540")):
             time.sleep(.6)
