@@ -9,12 +9,14 @@ from feeds import ROOT, collect, context, read, save
 from model import investments, scan, update, week_for
 from replay import replay
 from exchange import crosscheck
+from upstox import API, panel, universe
+from disclosures import notices, snapshots
 
 HERE = Path(__file__).resolve().parent
 IST = timezone(timedelta(hours=5, minutes=30))
 
 
-def build(days, sectors, actions, filings, state, warnings):
+def build(days, sectors, actions, filings, state, warnings, directory=None):
     if len(days)<41:
         raise ValueError("Insufficient sessions")
     dates = [d["date"] for d in days]
@@ -39,7 +41,18 @@ def build(days, sectors, actions, filings, state, warnings):
         warnings.append("Low delivery coverage")
     if filings and not funds:
         warnings.append("No current comparable financial records")
-    return dict(date=day["date"], built=datetime.now(IST).isoformat(timespec="minutes"),
+    listings = []
+    for entry in (directory or {}).values():
+        sym = entry["symbol"]
+        r = rows.get(sym)
+        if r:
+            status = "Qualified" if r["qualifies"] else "Scored"
+        elif sym in day["bars"]:
+            status = "History gap or price reset"
+        else:
+            status = "No panel bar"
+        listings.append(dict(entry,status=status,score=r["score"] if r else None))
+    return dict(listings=listings,date=day["date"], built=datetime.now(IST).isoformat(timespec="minutes"),
                 start=dates[0], sessions=len(days), universe=len(day["bars"]), eligible=len(rows),
                 mapped=len(set(sectors)&set(day["bars"])), delivery=delivery, market=market,
                 today=signals[i], funds=list(funds.values()), actions=actions, state=state,
@@ -59,12 +72,33 @@ def main(store):
     folder.mkdir(parents=True,exist_ok=True)
     warnings = []
     end = datetime.now(IST).date()
-    days = collect(folder,end,warnings)
     sectors, actions, records = context(folder,warnings)
-    path = folder/("state.gz" if os.getenv("REPORT_BASE") else "subset-state.gz")
+    directory = {}
+    if os.getenv("UPSTOX_ANALYTICS_TOKEN"):
+        api = API()
+        days, primary, info, pairs = panel(folder,end,warnings,api,directory)
+        observations = snapshots(api,folder,primary,days[-1],end,sectors,actions,warnings)
+        extra = dict(coverage=info,pairs=pairs,observations=observations)
+        path = folder/"broker-state.gz"
+    else:
+        days = collect(folder,end,warnings)
+        if os.getenv("RESEARCH_DIRECTORY")=="1":
+            try:
+                universe(directory=directory)
+            except Exception:
+                directory.clear()
+                warnings.append("Exchange directory unavailable")
+        extra = dict(pairs=crosscheck(days[-1],warnings))
+        path = folder/("state.gz" if os.getenv("REPORT_BASE") else "subset-state.gz")
     state = read(path) if path.exists() else {}
-    report = build(days,sectors,actions,records,state,warnings)
-    report["pairs"] = crosscheck(days[-1],warnings)
+    report = build(days,sectors,actions,records,state,warnings,directory)
+    if "coverage" in extra:
+        warnings[:] = [w for w in warnings if w!="Low delivery coverage"]
+        warnings.append("Broker OHLCV · no delivery data · present-day membership")
+        if extra["coverage"]["history"]<extra["coverage"]["listed"]:
+            warnings[:] = [w for w in warnings if w!="Low usable history coverage"]
+    report.update(extra)
+    report["notices"] = notices(folder,end,warnings) if os.getenv("RESEARCH_RSS")=="1" else []
     week_for(state,end)
     tmp = folder/"report.tmp"
     tmp.write_text(render(report),encoding="utf8")

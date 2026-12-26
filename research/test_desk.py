@@ -50,7 +50,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("leverage",str(ranks["SIM15"]))
         self.assertFalse(investments(filings,"2026-05-01"))
 
-    @patch.dict(os.environ, {"REPORT_BASE":"https://mirror.example","EXCHANGE_BASE":""})
+    @patch.dict(os.environ, {"REPORT_BASE":"https://mirror.example","EXCHANGE_BASE":"","UPSTOX_ANALYTICS_TOKEN":"","RESEARCH_RSS":"","RESEARCH_DIRECTORY":""})
     def test_full_run(self):
         days, sectors, actions, filings = fixture()
         with tempfile.TemporaryDirectory() as tmp, patch("run.collect",return_value=days), \

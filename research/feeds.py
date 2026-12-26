@@ -150,7 +150,8 @@ def context(folder, warnings):
         if not actions:
             raise ValueError()
     except Exception:
-        warnings.append("Corporate action calendar unavailable")
+        if not os.getenv("UPSTOX_ANALYTICS_TOKEN"):
+            warnings.append("Corporate action calendar unavailable")
     if os.getenv("FUND_URL"):
         try:
             filings = json.loads(get(os.environ["FUND_URL"],os.environ["FUND_TOKEN"]))
@@ -162,5 +163,5 @@ def context(folder, warnings):
         except Exception:
             warnings.append("Financial refresh failed · check feed and publication dates")
     else:
-        warnings.append("No financial feed configured")
+        warnings.append("Dated ranking feed not configured")
     return sectors, actions, read(folder/"filings.gz") if (folder/"filings.gz").exists() else []

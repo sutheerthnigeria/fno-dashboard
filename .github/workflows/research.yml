@@ -52,6 +52,9 @@ jobs:
       - name: Build private report
         id: build
         env:
+          UPSTOX_ANALYTICS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
+          RESEARCH_RSS: "1"
+          RESEARCH_DIRECTORY: "1"
           EXCHANGE_BASE: ${{ secrets.EXCHANGE_BASE }}
           EXCHANGE_TOKEN: ${{ secrets.EXCHANGE_TOKEN }}
           REPORT_BASE: ${{ secrets.REPORT_BASE }}
