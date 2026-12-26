@@ -1,13 +1,11 @@
 name: Angel historical check
 on:
-  push:
-    branches: [feature/equity-research-desk]
-    paths: ['.github/workflows/angel-check.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   historical:
-    if: github.repository == 'sutheerthnigeria/fno-dashboard' && github.actor == 'sutheerthnigeria'
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ${{ vars.RESEARCH_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -18,33 +16,6 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r research/requirements.txt -r research/angel-requirements.txt
-      - name: Verify owner and private visibility
-        env:
-          GH_TOKEN: ${{ secrets.RESEARCH_TOKEN }}
-          STORE: ${{ vars.RESEARCH_STORE }}
-        run: |
-          test "$STORE" = "sutheerthnigeria/equity-vault"
-          test "$(gh api "repos/$STORE" --jq .visibility)" = private
-      - uses: actions/checkout@v4
-        with:
-          repository: ${{ vars.RESEARCH_STORE }}
-          token: ${{ secrets.RESEARCH_TOKEN }}
-          path: vault
-      - name: Save private historical baseline separately from live reports
-        env:
-          GH_TOKEN: ${{ secrets.RESEARCH_TOKEN }}
-          STORE: ${{ vars.RESEARCH_STORE }}
-        run: |
-          python research/archive.py "$RUNNER_TEMP/baseline.html" >/dev/null
-          test "$(gh api "repos/$STORE" --jq .visibility)" = private
-          cd vault
-          test ! -e desk/historical-baseline.html || exit 0
-          cp "$RUNNER_TEMP/baseline.html" desk/historical-baseline.html
-          git config user.name research-bot
-          git config user.email research-bot@users.noreply.github.com
-          git add -- desk/historical-baseline.html
-          git commit -qm "Archive F&O baseline for comparison with live research"
-          git push -q
       - name: Check broker connectivity before attempting login and historical reads
         env:
           SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
