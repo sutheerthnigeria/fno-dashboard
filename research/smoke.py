@@ -1,12 +1,16 @@
-"""Optional CI smoke check with public reports only. Never persist response data."""
-import sys
-from datetime import date
-from feeds import BASE, get, parse
+"""Offline exchange adapter smoke test. No external requests or credentials."""
+from exchange import compare
 
-try:
-    day = date(2026,12,24)
-    parse(day, get(f"{BASE}/products/content/sec_bhavdata_full_{day:%d%m%Y}.csv"),
-          get(f"{BASE}/content/indices/ind_close_all_{day:%d%m%Y}.csv"))
-except Exception:
-    sys.exit("Public report pair inaccessible or invalid. Verify runner access or configure REPORT_BASE.")
-print("Public archive schema and coverage checks passed.")
+HEADER = "TradDt,Src,ISIN,TckrSymb,SctySrs,ClsPric,TtlTradgVol\n"
+NSE = "2026-12-24,NSE,INE000A01001,DEMO,EQ,100,900\n"
+BSE = "2026-12-24,BSE,INE000A01001,OTHER,A,101,100\n"
+DAY = {"date":"2026-12-24","bars":{"DEMO":[100,102,99,100]}}
+
+
+def sample():
+    return compare(DAY,(HEADER+NSE).encode(),(HEADER+BSE).encode())
+
+
+if __name__=="__main__":
+    assert sample()[0]["share"]==10
+    print("Offline comparison passed.")

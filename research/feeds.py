@@ -14,8 +14,6 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 ROOT = Path(__file__).resolve().parents[1]
-BASE = "https://nsearchives.nseindia.com"
-API = "https://www.nseindia.com/api/"
 client = requests.Session()
 client.mount("https://", HTTPAdapter(max_retries=Retry(
     total=2, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504])))
@@ -71,11 +69,18 @@ def read(path):
 
 
 def collect(folder, end, warnings, count=150):
-    base = (os.getenv("REPORT_BASE") or BASE).rstrip("/")
-    token = os.environ["REPORT_TOKEN"] if base != BASE else None
+    base = os.getenv("REPORT_BASE","").rstrip("/")
+    if not base:
+        from archive import archive_days
+        warnings.append("NSE F&O subset · broad EQ feed not configured")
+        days = archive_days()[-count:]
+        if not days or (end-datetime.fromisoformat(days[-1]["date"]).date()).days>4:
+            raise RuntimeError("Stale repository archive")
+        return days
+    token = os.environ["REPORT_TOKEN"]
     try:
         holidays = {datetime.strptime(x["tradingDate"],"%d-%b-%Y").date()
-                    for x in json.loads(get(API+"holidays-master?type=trading"))["CM"]}
+                    for x in json.loads(get(base+"/api/holidays-master?type=trading",token))["CM"]}
     except Exception:
         holidays = set()
         warnings.append("Holiday calendar unavailable")
@@ -117,13 +122,16 @@ def collect(folder, end, warnings, count=150):
 
 
 def context(folder, warnings):
+    base = os.getenv("REPORT_BASE","").rstrip("/")
     sectors = {}
     existing = ROOT / "data/sectors.csv"
     if existing.exists():
         sectors = {r["SYM"]:r["SECTOR"] for r in records(existing.read_bytes()) if r.get("SECTOR")}
     try:
+        if not base:
+            raise ValueError()
         names = {r["SYMBOL"]:r["INDUSTRY"] for r in records(get(
-            "https://www.niftyindices.com/IndexConstituent/ind_nifty500list.csv"))}
+            base+"/IndexConstituent/ind_nifty500list.csv",os.environ["REPORT_TOKEN"]))}
         if len(names)<400:
             raise ValueError()
         save(folder/"industries.gz",names)
@@ -133,7 +141,10 @@ def context(folder, warnings):
         sectors.update(read(folder/"industries.gz"))
     actions = []
     try:
-        for row in json.loads(get(API+"corporates-corporateActions?index=equities")):
+        if not base:
+            raise ValueError()
+        url = base+"/api/corporates-corporateActions?index=equities"
+        for row in json.loads(get(url,os.environ["REPORT_TOKEN"])):
             if row.get("symbol") and row.get("exDate"):
                 actions.append([row["symbol"],row["exDate"],row.get("subject","")])
         if not actions:

@@ -5,7 +5,7 @@ const pct = n => n == null ? '—' : esc(n)+'%';
 const weeks = Object.keys(data.state.weeks).sort().reverse();
 const book = Object.values(data.state.weeks[weeks[0]]);
 const statuses = ['All statuses','New on last session','Watching','Triggered','Improving','Invalidated','Expired','Missing'];
-const tabs = ['Today','New this week','Investments','Research list','Sectors','Actions','Validation','Health'];
+const tabs = ['Today','New this week','Investments','Research list','Sectors','Actions','Validation','Health','NSE vs BSE'];
 let view = 0;
 const options = items => items.map(x=>'<option>'+esc(x)+'</option>').join('');
 $('week').innerHTML = options(weeks);
@@ -34,7 +34,7 @@ function draw(){
     $('tabs').innerHTML = tabs.map((s,i)=>'<button class="'+(view===i?'active':'')+'">'+s+'</button>').join('');
     Array.from($('tabs').children).forEach((b,i)=>b.onclick=()=>{view=i;$('search').value='';draw();});
     $('week').hidden = $('status').hidden = view!==1;
-    $('search').hidden = view>5;
+    $('search').hidden = view===6 || view===7;
     const matches = s=>s.toLowerCase().includes($('search').value.trim().toLowerCase());
     let html='', rows=[];
     if(view<4){
@@ -66,13 +66,22 @@ function draw(){
             table(['Strategy','Blocks','Trades','Return','Max DD','Win','Expectancy','Turnover','Nifty','Gaps'],Object.entries(data.replay.stats).map(([s,r])=>
                 [esc(s),r.holds,r.trades,pct(r.total),pct(r.drawdown),pct(r.win),pct(r.expectancy),r.turnover+'×',pct(r.nifty),r.gaps]))+
             '<p>Out-of-sample selections · '+(data.replay.choices.map(r=>esc(r.join(' '))).join(' / ')||'Insufficient history')+'</p>';
+    }else if(view===8){
+        const focus=new Set(data.today.map(r=>r.symbol));
+        rows=(data.pairs||[]).filter(r=>matches(r.symbol+' '+r.bse))
+            .sort((a,b)=>Number(focus.has(b.symbol))-Number(focus.has(a.symbol)));
+        html='<p>Same ISIN and session · Today’s candidates first. Differences in closing prices can reflect liquidity or timing. BSE share uses traded quantities across both venues.</p>'+
+            table(['NSE','BSE','NSE close','BSE close','Difference','BSE volume','BSE share','Review'],rows.map(r=>
+                [link(r.symbol),esc(r.bse),esc(r.close),esc(r.price),pct(r.spread),esc(r.volume),pct(r.share),
+                (focus.has(r.symbol)?'Candidate ':'')+(Math.abs(r.spread)>=1?'Check close':'')]));
     }else{
         html=table(['Coverage','Value'],[['Generated IST',esc(data.built)],['Archive',esc(data.start)+' to '+esc(data.date)],
-            ['Sessions',data.sessions],['Delivery',data.delivery+' / '+data.universe],['Feed notices',data.warnings.length]])+
+            ['NSE / BSE matches',(data.pairs||[]).length],['Sessions',data.sessions],['Delivery',data.delivery+' / '+data.universe],['Feed notices',data.warnings.length]])+
             '<p>Last successful build only. Check GitHub Actions for later failures.</p>';
     }
-    $('count').textContent=view<6?rows.length+' rows':'';
-    $('list').innerHTML=view<6&&!rows.length?'<div class="box"><p>No matching rows. Check filters and feed coverage.</p></div>':html;
+    if(view===8 && !data.pairs?.length) html='<div class="box"><p>No verified BSE comparison for this session. See feed notices above. NSE scores are independent.</p></div>';
+    $('count').textContent=(view<6||view===8)?rows.length+' rows':'';
+    $('list').innerHTML=(view<6||(view===8&&data.pairs?.length))&&!rows.length?'<div class="box"><p>No matching rows. Check filters and feed coverage.</p></div>':html;
 }
 $('search').oninput=$('status').onchange=$('week').onchange=draw;
 draw();

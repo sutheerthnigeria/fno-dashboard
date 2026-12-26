@@ -25,10 +25,6 @@ jobs:
       - run: pip install -r research/requirements.txt
       - run: python -m unittest discover -s research
       - run: node --check research/app.js
-      - name: Public archive probe (advisory)
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        run: python research/smoke.py
   scan:
     needs: test
     if: github.event_name != 'pull_request' && vars.RESEARCH_STORE != '' && github.ref_name == github.event.repository.default_branch
@@ -56,6 +52,8 @@ jobs:
       - name: Build private report
         id: build
         env:
+          EXCHANGE_BASE: ${{ secrets.EXCHANGE_BASE }}
+          EXCHANGE_TOKEN: ${{ secrets.EXCHANGE_TOKEN }}
           REPORT_BASE: ${{ secrets.REPORT_BASE }}
           REPORT_TOKEN: ${{ secrets.REPORT_TOKEN }}
           FUND_URL: ${{ secrets.FUND_URL }}

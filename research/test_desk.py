@@ -50,6 +50,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("leverage",str(ranks["SIM15"]))
         self.assertFalse(investments(filings,"2026-05-01"))
 
+    @patch.dict(os.environ, {"REPORT_BASE":"https://mirror.example","EXCHANGE_BASE":""})
     def test_full_run(self):
         days, sectors, actions, filings = fixture()
         with tempfile.TemporaryDirectory() as tmp, patch("run.collect",return_value=days), \
@@ -87,13 +88,12 @@ class Tests(unittest.TestCase):
 
     @patch.dict(os.environ, {"REPORT_BASE":"", "REPORT_TOKEN":""})
     def test_unset_action_secrets(self):
-        with tempfile.TemporaryDirectory() as tmp, patch("feeds.get") as get, \
-                patch("feeds.parse",return_value={"date":"2026-12-24"}):
-            get.side_effect = [b'{"CM":[]}', b"cash", b"index"]
-            collect(Path(tmp),date(2026,12,24),[],1)
-            self.assertEqual(get.call_args.args,(
-                "https://nsearchives.nseindia.com/content/indices/ind_close_all_24122026.csv", None))
+        with patch("archive.archive_days",return_value=[{"date":"2026-12-24"}]), patch("feeds.get") as get:
+            self.assertEqual(len(collect(None,date(2026,12,24),[])),1)
+            self.assertRaises(RuntimeError,collect,None,date(2026,12,31),[])
+            get.assert_not_called()
 
+    @patch.dict(os.environ, {"REPORT_BASE":"https://mirror.example","REPORT_TOKEN":"fake"})
     def test_holiday_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp, patch("feeds.get") as get:
             get.return_value=b'{"CM":[{"tradingDate":"25-Dec-2025"}]}'

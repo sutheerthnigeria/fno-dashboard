@@ -9,7 +9,7 @@ from feeds import ROOT, records
 from run import build, render
 
 
-def archive():
+def archive_days():
     days = []
     for path in sorted((ROOT/"data/daily").glob("*.csv.gz")):
         with gzip.open(path,"rt",encoding="utf8") as f:
@@ -27,6 +27,11 @@ def archive():
         if not isfinite(benchmark) or benchmark<=0 or len(bars)<100:
             raise ValueError(f"Incomplete archive {path.name}")
         days.append(dict(date=rows[0]["date"],index=benchmark,bars=bars))
+    return days
+
+
+def archive():
+    days = archive_days()
     sectors = {r["SYM"]:r["SECTOR"] for r in records((ROOT/"data/sectors.csv").read_bytes())}
     return build(days,sectors,[],[],{},["Historical F&O subset only · no filings or actions · exploratory replay"])
 

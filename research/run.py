@@ -1,5 +1,6 @@
 """Private build. No market values or provider exceptions on stdout."""
 import json
+import os
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 from feeds import ROOT, collect, context, read, save
 from model import investments, scan, update, week_for
 from replay import replay
+from exchange import crosscheck
 
 HERE = Path(__file__).resolve().parent
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -59,9 +61,10 @@ def main(store):
     end = datetime.now(IST).date()
     days = collect(folder,end,warnings)
     sectors, actions, records = context(folder,warnings)
-    path = folder/"state.gz"
+    path = folder/("state.gz" if os.getenv("REPORT_BASE") else "subset-state.gz")
     state = read(path) if path.exists() else {}
     report = build(days,sectors,actions,records,state,warnings)
+    report["pairs"] = crosscheck(days[-1],warnings)
     week_for(state,end)
     tmp = folder/"report.tmp"
     tmp.write_text(render(report),encoding="utf8")
@@ -69,7 +72,7 @@ def main(store):
     save(path,state)
     if warnings:
         print("::warning::Partial coverage. See private report for details.")
-    if any(w.startswith(("Financial refresh","Unconfirmed","Low ")) for w in warnings):
+    if any(w.startswith(("Financial refresh","Unconfirmed","Low ","BSE comparison failed")) for w in warnings):
         raise RuntimeError("Degraded data")
 
 
