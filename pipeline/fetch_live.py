@@ -9,6 +9,8 @@ Run on a tighter schedule than the daily pipeline (see
 Usage: python pipeline/fetch_live.py
 """
 import json
+import os
+from pathlib import Path
 import sys
 import time
 from datetime import datetime, timezone
@@ -27,6 +29,24 @@ def load_universe() -> list:
     with open(latest_path) as f:
         latest = json.load(f)
     return [row["sym"] for row in latest if row.get("sym")]
+
+
+def check_history_after_quotes(client, quotes):
+    """Manual diagnostic only. Never replace the live job's result with an API error."""
+    if os.getenv("CHECK_ANGEL_HISTORY") != "true":
+        return
+    if not quotes:
+        print("::warning::Historical comparison skipped because no live quotes were returned")
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "research"))
+    try:
+        from check_angel import check_history
+        result = check_history(client)
+        print("Angel same-session history:", result)
+    except (Exception, SystemExit):
+        print("::warning::Historical comparison failed after the quote snapshot")
+    finally:
+        sys.path.pop(0)
 
 
 def main():
@@ -81,6 +101,7 @@ def main():
     with open(out_path, "w") as f:
         json.dump(out, f)
     print(f"Wrote {len(quotes)} live quotes to {out_path}")
+    check_history_after_quotes(smart_api, quotes)
 
 
 if __name__ == "__main__":

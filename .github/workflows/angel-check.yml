@@ -1,4 +1,4 @@
-name: Angel directory check
+name: Angel historical check
 on:
   push:
     branches: [feature/equity-research-desk]
@@ -6,9 +6,10 @@ on:
 permissions:
   contents: read
 jobs:
-  directory:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 4
+  historical:
+    if: github.repository == 'sutheerthnigeria/fno-dashboard' && github.actor == 'sutheerthnigeria'
+    runs-on: ${{ vars.RESEARCH_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with:
@@ -16,18 +17,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install -r research/requirements.txt
-      - name: Check published Angel directory without secrets
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Compare F&O quote and daily candles in one session
         working-directory: pipeline
+        env:
+          CHECK_ANGEL_HISTORY: "true"
+          SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
+          SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
+          SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}
+          SMARTAPI_TOTP_SECRET: ${{ secrets.SMARTAPI_TOTP_SECRET }}
         run: |
-          python - <<'PY'
-          from smartapi_auth import load_scrip_master, resolve_token
-          import requests
+          python - 2>/dev/null <<'PY'
+          import sys, contextlib, io, json
+          from pathlib import Path
+          sys.path.insert(0,str(Path('../research').resolve()))
+          import fetch_live, check_angel
+          buf = io.StringIO()
+          output = fetch_live.SITE_DATA/'live.json'
           try:
-              master = load_scrip_master(max_age_hours=0)
-          except requests.HTTPError as exc:
-              raise SystemExit("Directory HTTP %d" % exc.response.status_code) from None
-          assert resolve_token(master, "NSE", "TCS-EQ") == "11536"
-          assert resolve_token(master, "BSE", "TCS") == "532540"
-          print("Directory verified on both exchanges")
+              with contextlib.redirect_stdout(buf):
+                  fetch_live.main()
+          except (Exception,SystemExit) as e:
+              print("Angel check:",check_angel.classify(e,"fetch_failed"))
+              sys.exit(1)
+          quotes = json.loads(output.read_text())['quotes']
+          print("Angel quote:", "passed" if quotes else "empty")
+          if "Angel same-session history: historical_pass" in buf.getvalue():
+              print("Angel check: historical_pass")
+          else:
+              print("Angel check: history_unconfirmed")
+              sys.exit(1)
           PY
