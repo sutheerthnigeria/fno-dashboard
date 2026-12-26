@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Equity desk · NSE</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f7;color:#162f37;font:15px/1.55 system-ui,sans-serif}
+main,header{max-width:1280px;margin:auto;padding:20px 4%}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header b{font-size:19px;letter-spacing:-.6px}header b:before{content:'◩';color:#178674;margin-right:9px}
+a{color:#096b65;text-decoration:none;font-weight:650}a:hover{text-decoration:underline}
+section{background:#11363d;color:white;padding:24px 28px;border-radius:15px}
+small,th,label{font-size:12px;color:#536a72}section small{color:#96e0c9;letter-spacing:1px}
+h1{margin:7px 0;font-size:clamp(22px,3vw,34px);letter-spacing:-1px;line-height:1.25}
+section p{margin:10px 0 0;color:#d8e8e9}
+nav,.controls,.strip{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:19px 0}
+.strip div{flex:1;min-width:130px;border-left:3px solid #61b7a7;padding-left:12px}
+.strip strong{display:block;font-size:21px}button,input,select{padding:10px 14px;border-radius:8px;border:1px solid #d5dee0;background:white;color:inherit;font:inherit}
+button,summary{cursor:pointer}button:hover,button.active{background:#146b63;color:white}
+.box{background:white;overflow:auto;border-radius:12px;border:1px solid #dfe6e7}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+th,td{border-bottom:1px solid #e5eaeb;padding:13px}th{background:#eef3f3}td:first-child,th:first-child,td:last-child,th:last-child{text-align:left}
+td small{display:block}details{white-space:normal;min-width:165px}details[open]{max-width:360px}
+summary{color:#11685f;font-weight:550}.bad{color:#a5422a}.good{color:#147462}
+.note{background:#fff3d8;padding:10px 15px;border-radius:8px}footer{padding:20px 0;color:#596971;font-size:13px}
+progress{accent-color:#147462;width:90px}#list p{padding:12px}
+</style>
+<header><b>Equity desk</b><span id="stamp"></span><a href="https://sutheerthnigeria.github.io/fno-dashboard/" target="_blank" rel="noopener">F&amp;O dashboard ↗</a></header>
+<main>
+<section id="brief"></section>
+<div class="strip" id="stats"></div>
+<div id="health"></div>
+<nav id="tabs"></nav>
+<div class="controls"><input id="search" type="search" aria-label="Search" placeholder="Symbol, industry or setup">
+<select id="week" aria-label="Week starting"></select><select id="status" aria-label="Status"></select><span id="count"></span></div>
+<div id="list"></div>
+<footer>End-of-day research only · Prices in INR · Trigger and stop are reference levels. Check tick size, filings and corporate actions before acting. No orders are sent.</footer>
+</main>
+<script>
+const data = /*DATA*/;
+/*APP*/
+</script></html>
