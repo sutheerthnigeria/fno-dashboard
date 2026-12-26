@@ -78,3 +78,43 @@ class Tests(unittest.TestCase):
                 self.assertEqual(len(days[0]["bars"]),n)
                 self.assertEqual(len(pairs),1)
             self.assertEqual(candles.call_count,3103)
+
+    def test_private_build_with_broker(self):
+        from run import main
+        from feeds import read
+        import os
+        end = date(2026,12,24)
+        history = {str(end-timedelta(days=i)):[99,101,98,100,1000000] for i in range(65)}
+        primary = {str(i):("NSE_EQ|"+str(i),"S"+str(i)) for i in range(3100)}
+        keys = {k:s for k,s in primary.values()}
+        keys["BSE_EQ|0"] = "SECOND"
+        class FixtureAPI:
+            remaining = 1750
+            deadline = time.monotonic()+900
+
+            def __call__(self, route, **params):
+                if "historical-candle" in route:
+                    return {"candles":[[d+"T00:00:00+05:30",*bar,0] for d,bar in history.items()]}
+                if "market-quote" in route:
+                    ts = datetime(2026,12,24,tzinfo=u.IST).timestamp()*1000
+                    return {k:dict(instrument_token=k,live_ohlc=dict(ts=ts,open=99,high=107,
+                                low=98,close=106,volume=3000000)) for k in params["instrument_key"].split(",")}
+                self.remaining -= 1
+                return {"profile":{"sector":"Tech"},"key-ratios":[{"name":"ROE","company_value":"12%"}],
+                    "income-statement":{"income_statement":[{"category":cat,"history":[{"period":"Sep 2026","value":100}]}
+                        for cat in ("revenue","net_profit")]},
+                    "corporate-actions":[{"expiry_date":"04 Jan 2027","name":"Dividend"}]}[route.split("/")[-1]]
+        rss = b"<rss><channel><item><title>Test report</title></item></channel></rss>"
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
+                {"UPSTOX_ANALYTICS_TOKEN":"test-only","RESEARCH_RSS":"1","REPORT_BASE":"","FUND_URL":""}), \
+                patch("upstox.universe",return_value=(primary,keys)), patch("run.datetime") as now, \
+                patch("run.API",return_value=FixtureAPI()), patch("disclosures.get",return_value=rss):
+            now.now.return_value = datetime(2026,12,24,20,tzinfo=u.IST)
+            main(Path(tmp))
+            path = Path(tmp)/"desk"
+            self.assertEqual(read(path/"broker-state.gz")["last"],str(end))
+            page = (path/"report.html").read_text(encoding="utf8")
+            self.assertIn('"quoted":3100',page)
+            self.assertIn("Test report",page)
+            self.assertIn("Dividend",page)
+            self.assertNotIn("test-only",page)
