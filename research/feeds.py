@@ -71,7 +71,7 @@ def read(path):
 
 
 def collect(folder, end, warnings, count=150):
-    base = os.getenv("REPORT_BASE",BASE).rstrip("/")
+    base = (os.getenv("REPORT_BASE") or BASE).rstrip("/")
     token = os.environ["REPORT_TOKEN"] if base != BASE else None
     try:
         holidays = {datetime.strptime(x["tradingDate"],"%d-%b-%Y").date()
@@ -103,6 +103,7 @@ def collect(folder, end, warnings, count=150):
         day = read(path)
         if day["date"] != str(d):
             raise ValueError("Corrupt cache")
+        failures = 0
         days.append(day)
         if len(days)==count:
             break

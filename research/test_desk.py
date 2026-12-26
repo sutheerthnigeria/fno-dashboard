@@ -1,4 +1,5 @@
 import math
+import os
 import tempfile
 import unittest
 from datetime import date, timedelta
@@ -83,6 +84,15 @@ class Tests(unittest.TestCase):
         tick("2026-01-19",70,102,97)
         self.assertEqual(old["status"],"Expired")
         self.assertEqual(tick("2026-01-20",70,102,97)["status"],"Triggered")
+
+    @patch.dict(os.environ, {"REPORT_BASE":"", "REPORT_TOKEN":""})
+    def test_unset_action_secrets(self):
+        with tempfile.TemporaryDirectory() as tmp, patch("feeds.get") as get, \
+                patch("feeds.parse",return_value={"date":"2026-12-24"}):
+            get.side_effect = [b'{"CM":[]}', b"cash", b"index"]
+            collect(Path(tmp),date(2026,12,24),[],1)
+            self.assertEqual(get.call_args.args,(
+                "https://nsearchives.nseindia.com/content/indices/ind_close_all_24122026.csv", None))
 
     def test_holiday_and_stale(self):
         with tempfile.TemporaryDirectory() as tmp, patch("feeds.get") as get:
