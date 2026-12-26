@@ -16,6 +16,8 @@ def check():
     with angel.private_sdk():
         from smartapi_auth import login
         try:
+            if time.time()%30 > 20:
+                time.sleep(31-time.time()%30)
             client = login()
         except (Exception,SystemExit) as exc:
             return classify(exc,"login_failed")
@@ -39,6 +41,27 @@ def classify(error, fallback):
     message = str(error).lower()
     if any(s in message for s in ("static ip","ip not whitelist","ip address mismatch","invalid ip","ip is not registered")):
         return "ip_restricted"
+    for category,terms in [
+        ("dependency_error",("missing dependency","no module named")),
+        ("throttled",("rate limit","too many","exceeding access","exceeding allowed","access rate")),
+        ("network_timeout",("timeout","timed out")),
+        ("network_error",("httpsconnectionpool","connectionerror","sslerror","dns failure")),
+        ("blocked",("access denied","forbidden","request rejected","not authorized","not authorised","blocked","403 forbidden")),
+        ("otp_rejected",("totp","one time password","otp invalid")),
+        ("credentials_rejected",("invalid pin","invalid mpin","wrong pin","invalid password","invalid client","invalid user","invalid api key","invalid api-key")),
+        ("ip_restricted",("whitelisted ip","ip mismatch","ip validation","source ip","registered ip","ip not allowed","ip restriction","ip blocked","ip is not allowed")),
+        ("session_rejected",("invalid token","token expired","session expired")),
+        ("service_unavailable",("something went wrong","service unavailable","internal server error","bad gateway","try after some time")),
+        ("sdk_response_error",("couldn't parse","not subscriptable","non-json","invalid response","no attribute")),
+    ]:
+        if any(t in message for t in terms):
+            return category
+    if isinstance(error,SystemExit):
+        return "login_rejected"
+    if isinstance(error,(KeyError,TypeError,AttributeError)):
+        return "unexpected_response"
+    if isinstance(error,ImportError):
+        return "dependency_error"
     return fallback
 
 
