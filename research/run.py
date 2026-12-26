@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from feeds import ROOT, collect, context, read, save
-from model import investments, scan, update
+from model import investments, scan, update, week_for
 from replay import replay
 
 HERE = Path(__file__).resolve().parent
@@ -24,6 +24,7 @@ def build(days, sectors, actions, filings, state, warnings):
     for i in range(40,len(days)):
         day = days[i]
         funds = investments(filings, day["date"])
+        funds = {k:v for k,v in funds.items() if k in day["bars"]}
         rows, market = scan(days[i-40:i+1],sectors,funds)
         signals[i] = sorted((r for r in rows.values() if r["qualifies"]),
                             key=lambda r:(-r["score"],r["symbol"]))
@@ -50,7 +51,7 @@ def render(report):
 
 
 def main(store):
-    if store==ROOT or ROOT/"site" in (store,*store.parents) or (ROOT in store.parents and store!=ROOT/"vault"):
+    if (store==ROOT or ROOT in store.parents) and not (store==ROOT/"vault" and (store/".git").exists()):
         raise ValueError("Use separate storage")
     folder = store/"desk"
     folder.mkdir(parents=True,exist_ok=True)
@@ -61,6 +62,7 @@ def main(store):
     path = folder/"state.gz"
     state = read(path) if path.exists() else {}
     report = build(days,sectors,actions,records,state,warnings)
+    week_for(state,end)
     tmp = folder/"report.tmp"
     tmp.write_text(render(report),encoding="utf8")
     tmp.replace(folder/"report.html")

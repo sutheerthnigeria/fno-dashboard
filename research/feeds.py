@@ -71,6 +71,8 @@ def read(path):
 
 
 def collect(folder, end, warnings, count=150):
+    base = os.getenv("REPORT_BASE",BASE).rstrip("/")
+    token = os.environ["REPORT_TOKEN"] if base != BASE else None
     try:
         holidays = {datetime.strptime(x["tradingDate"],"%d-%b-%Y").date()
                     for x in json.loads(get(API+"holidays-master?type=trading"))["CM"]}
@@ -87,8 +89,8 @@ def collect(folder, end, warnings, count=150):
             if d in holidays:
                 continue
             try:
-                cash = get(f"{BASE}/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv")
-                index = get(f"{BASE}/content/indices/ind_close_all_{d:%d%m%Y}.csv")
+                cash = get(f"{base}/products/content/sec_bhavdata_full_{d:%d%m%Y}.csv", token)
+                index = get(f"{base}/content/indices/ind_close_all_{d:%d%m%Y}.csv", token)
                 save(path,parse(d,cash,index))
                 time.sleep(.4)
                 failures = 0
@@ -106,6 +108,8 @@ def collect(folder, end, warnings, count=150):
             break
     if not days or (end-datetime.fromisoformat(days[0]["date"]).date()).days>5 or (gaps and gaps[0]>days[0]["date"]):
         raise RuntimeError("Latest expected session missing")
+    if len(days)<count:
+        warnings.append("Low session coverage")
     if gaps:
         warnings.append("Unconfirmed closures or missing sessions: "+", ".join(gaps))
     return days[::-1]

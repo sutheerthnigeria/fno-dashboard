@@ -4,8 +4,8 @@ const esc = v => String(v ?? '—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+'
 const pct = n => n == null ? '—' : esc(n)+'%';
 const weeks = Object.keys(data.state.weeks).sort().reverse();
 const book = Object.values(data.state.weeks[weeks[0]]);
-const statuses = ['All statuses','New this week','Watching','Triggered','Improving','Invalidated','Expired','Missing'];
-const tabs = ['Today','Weekly list','Investments','Research list','Sectors','Actions','Validation','Health'];
+const statuses = ['All statuses','New on last session','Watching','Triggered','Improving','Invalidated','Expired','Missing'];
+const tabs = ['Today','New this week','Investments','Research list','Sectors','Actions','Validation','Health'];
 let view = 0;
 const options = items => items.map(x=>'<option>'+esc(x)+'</option>').join('');
 $('week').innerHTML = options(weeks);
@@ -40,15 +40,15 @@ function draw(){
     if(view<4){
         rows = [data.today,Object.values(data.state.weeks[$('week').value]),data.funds,Object.values(data.state.research)][view]
             .filter(r=>matches([r.symbol,r.sector,...(r.setups||[])].join(' ')))
-            .filter(r=>view!==1 || $('status').selectedIndex<2 || r.status===$('status').value)
+            .filter(r=>view!==1 || !$('status').selectedIndex || ($('status').selectedIndex===1 ? r.first===data.date : r.status===$('status').value))
             .sort((a,b)=>(b.score??-1)-(a.score??-1));
         if(view<2){
             html=table(['Chart','Score','Status','Close','Trigger','Stop','ATR14','Risk','Setup & points'],rows.map(r=>{
-                const status=r.status || data.state.weeks[weeks[0]][r.symbol]?.status || 'Today';
+                const status=r.status || 'Qualified';
                 return [nameCell(r),esc(r.score),'<span class="'+(status==='Invalidated'?'bad':'good')+'">'+esc(status)+'</span><small>'+
                     esc(r.first||data.date)+'</small>',esc(r.close),esc(r.trigger),esc(r.stop),esc(r.atr),pct(r.risk),details(r,r.setups.join(' + '))];
             }));
-            html+='<p>Today shows fresh levels. Weekly status tracks the original levels from first sighting. Expand a setup for factor points and weekly score history.</p>';
+            html+='<p>Today shows fresh levels. New this week tracks the original levels from first sighting. Expand a setup for factor points and weekly score history.</p>';
         }else{
             html=table(['Chart','Peer score','Cohort','Period','Published','First seen','Factors'],rows.map(r=>
                 [nameCell(r),esc(r.score),esc(r.peers),esc(r.period),esc(r.published),esc(r.first),details(r,r.status||'Peer percentiles')]));

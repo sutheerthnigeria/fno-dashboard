@@ -9,7 +9,7 @@ def investments(records, day):
     for row in records:
         pub = date.fromisoformat(row["published"])
         # A date without a timestamp is usable from the following day.
-        if pub < date.fromisoformat(day) and row["period"] <= row["published"]:
+        if pub < date.fromisoformat(day) and date.fromisoformat(row["period"]) <= pub:
             groups.setdefault(row["symbol"], {})[row["period"], row["published"]] = row
     peers, results = {}, {}
     for sym, versions in groups.items():
@@ -17,14 +17,17 @@ def investments(records, day):
         r = periods[max(periods)]
         if (date.fromisoformat(day) - date.fromisoformat(r["period"])).days > 190:
             continue
+        if r["kind"] not in ("industrial","bank","nbfc"):
+            continue
         bank = r["kind"] in ("bank", "nbfc")
         quality, value = ("roe", "pb") if bank else ("roce", "pe")
         history = list(periods.values())[-5:]
         fields = ["revenue_growth", "eps_growth", "pledge", "dilution", "governance",
                   quality, value] + (["gnpa", "capital_ratio"] if bank else ["cfo_profit", "net_debt_ebitda"])
-        if len(history) < 3 or not all(isfinite(float(r.get(k) or 0)) and r.get(k) is not None for k in fields):
+        if len(history) < 3 or not all(isinstance(r.get(k), (float,int)) and isfinite(r[k]) for k in fields):
             continue
-        if any(h.get(k) is None for h in history for k in [quality, value, "eps_growth"]):
+        if any(h["kind"]!=r["kind"] or not isinstance(h.get(k),(float,int)) or not isfinite(h[k])
+               for h in history for k in [quality, value, "eps_growth"]):
             continue
         if any(h[value] <= 0 for h in history) or not r["sector"]:
             continue
@@ -126,8 +129,7 @@ def scan(days, sectors, funds):
     return rows, dict(nifty=round(nifty,2), breadth=round(100*breadth), regime=regime, sectors=strength)
 
 
-def update(state, day, rows, funds):
-    d = date.fromisoformat(day["date"])
+def week_for(state, d):
     key = str(d - timedelta(days=d.weekday()))
     weeks = state.setdefault("weeks", {})
     for week, items in weeks.items():
@@ -135,7 +137,12 @@ def update(state, day, rows, funds):
             for item in items.values():
                 if item["status"] in ("Watching","Improving","Missing"):
                     item["status"] = "Expired"
-    book = weeks.setdefault(key, {})
+    return weeks.setdefault(key, {})
+
+
+def update(state, day, rows, funds):
+    d = date.fromisoformat(day["date"])
+    book = week_for(state,d)
     for sym, row in rows.items():
         if row["qualifies"]:
             book.setdefault(sym, dict(row, first=str(d), history={}, status="Watching"))
@@ -162,7 +169,7 @@ def update(state, day, rows, funds):
     for sym,item in portfolio.items():
         item["status"] = "Stale"
     for sym,f in funds.items():
-        if f["score"] is not None and f["score"] >= 65 or sym in portfolio:
+        if (f["score"] is not None and f["score"] >= 65) or sym in portfolio:
             portfolio[sym] = dict(f,first=portfolio.get(sym,{}).get("first",str(d)),
                                   status="Active" if f["score"] is not None and f["score"]>=65 else "Review")
     state["last"] = str(d)

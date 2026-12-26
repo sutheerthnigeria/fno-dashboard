@@ -1,4 +1,3 @@
-import json
 import math
 import tempfile
 import unittest
@@ -7,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from feeds import collect, parse, read, save
-from model import investments, update
+from model import investments, update, week_for
 from replay import simulate
 from run import build, render, main
 
@@ -91,6 +90,13 @@ class Tests(unittest.TestCase):
             save(Path(tmp)/"2025-12-24.json.gz",dict(date="2025-12-24"))
             self.assertEqual(len(collect(Path(tmp),date(2025,12,25),[],1)),1)
             self.assertRaises(RuntimeError,collect,Path(tmp),date(2025,12,26),[],1)
+
+    def test_monday_closure(self):
+        state = {}
+        old = week_for(state,date(2026,1,23))
+        old["X"] = {"status":"Improving"}
+        self.assertEqual(week_for(state,date(2026,1,26)),{})
+        self.assertEqual(old["X"]["status"],"Expired")
 
     def test_reports(self):
         cash = b"SYMBOL, SERIES, DATE1,OPEN_PRICE,HIGH_PRICE,LOW_PRICE,CLOSE_PRICE,TTL_TRD_QNTY,PREV_CLOSE,DELIV_PER\nX, EQ, 24-Dec-2025,110,112,109,111,1200000,109,-"
