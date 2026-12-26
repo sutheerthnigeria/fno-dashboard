@@ -1,0 +1,69 @@
+name: Equity research
+on:
+  pull_request:
+    paths: ['research/**', '.github/workflows/research.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '15 14,17 * * 1-5'
+
+permissions:
+  contents: read
+concurrency:
+  group: research-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/requirements.txt
+      - run: python -m unittest discover -s research
+      - run: node --check research/app.js
+  scan:
+    needs: test
+    if: github.event_name != 'pull_request' && vars.RESEARCH_STORE != '' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r research/requirements.txt
+      - name: Require separate private storage
+        env:
+          GH_TOKEN: ${{ secrets.RESEARCH_TOKEN }}
+          STORE: ${{ vars.RESEARCH_STORE }}
+        run: |
+          test "$(gh api "repos/$STORE" --jq .visibility)" = private
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.RESEARCH_STORE }}
+          token: ${{ secrets.RESEARCH_TOKEN }}
+          path: vault
+      - name: Build private report
+        env:
+          FUND_URL: ${{ secrets.FUND_URL }}
+          FUND_TOKEN: ${{ secrets.FUND_TOKEN }}
+        run: python research/run.py vault
+      - name: Save checkpoints even after a failed download
+        if: always() && hashFiles('vault/desk/*') != ''
+        working-directory: vault
+        env:
+          GH_TOKEN: ${{ secrets.RESEARCH_TOKEN }}
+          STORE: ${{ vars.RESEARCH_STORE }}
+        run: |
+          test "$(gh api "repos/$STORE" --jq .visibility)" = private
+          git config user.name research-bot
+          git config user.email research-bot@users.noreply.github.com
+          git add -f desk
+          git diff --cached --quiet || git commit -qm "Refresh private research"
+          git push -q
