@@ -5,6 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import angel
 from feeds import ROOT, collect, context, read, save
 from model import investments, scan, update, week_for
 from replay import replay
@@ -72,9 +73,25 @@ def main(store):
     folder.mkdir(parents=True,exist_ok=True)
     warnings = []
     end = datetime.now(IST).date()
+    use_angel = angel.enabled()
+    mode = os.getenv("RESEARCH_PROVIDER","").strip().lower()
+    if mode=="upstox" and not os.getenv("UPSTOX_ANALYTICS_TOKEN"):
+        raise ValueError("Missing Analytics Token")
+    if not use_angel and os.getenv("ANGEL_EXTRA_SLOT")=="true":
+        return
     sectors, actions, records = context(folder,warnings)
     directory = {}
-    if os.getenv("UPSTOX_ANALYTICS_TOKEN"):
+    if use_angel:
+        result = angel.collect(folder,end,warnings,directory)
+        if result is None:
+            print("::warning::Angel One scan checkpointed. Previous report retained until coverage is sufficient.")
+            if os.getenv("FINAL_SLOT")=="true":
+                raise RuntimeError("Incomplete daily scan")
+            return
+        days,info,pairs = result
+        extra = dict(coverage=info,pairs=pairs)
+        path = folder/"angel-state.gz"
+    elif mode!="archive" and os.getenv("UPSTOX_ANALYTICS_TOKEN"):
         api = API()
         days, primary, info, pairs = panel(folder,end,warnings,api,directory)
         observations = snapshots(api,folder,primary,days[-1],end,sectors,actions,warnings)
@@ -95,7 +112,7 @@ def main(store):
     if "coverage" in extra:
         warnings[:] = [w for w in warnings if w!="Low delivery coverage"]
         warnings.append("Broker OHLCV · no delivery data · present-day membership")
-        if extra["coverage"]["history"]<extra["coverage"]["listed"]:
+        if not use_angel and extra["coverage"]["history"]<extra["coverage"]["listed"]:
             warnings[:] = [w for w in warnings if w!="Low usable history coverage"]
     report.update(extra)
     report["notices"] = notices(folder,end,warnings) if os.getenv("RESEARCH_RSS")=="1" else []
@@ -113,5 +130,7 @@ def main(store):
 if __name__=="__main__":
     try:
         main(Path(sys.argv[1]).resolve())
+    except PermissionError:
+        sys.exit("Broker access rejected. Check API key, session, registered IP and request limits.")
     except Exception:
         sys.exit("Research incomplete. Check report date, feed access, calendar and coverage. Retry scheduled.")

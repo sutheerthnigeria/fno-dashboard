@@ -106,7 +106,7 @@ class Tests(unittest.TestCase):
                     "corporate-actions":[{"expiry_date":"04 Jan 2027","name":"Dividend"}]}[route.split("/")[-1]]
         rss = b"<rss><channel><item><title>Test report</title></item></channel></rss>"
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,
-                {"UPSTOX_ANALYTICS_TOKEN":"test-only","RESEARCH_RSS":"1","REPORT_BASE":"","FUND_URL":""}), \
+                {"RESEARCH_PROVIDER":"upstox","UPSTOX_ANALYTICS_TOKEN":"test-only","RESEARCH_RSS":"1","REPORT_BASE":"","FUND_URL":""}), \
                 patch("upstox.universe",return_value=(primary,keys)), patch("run.datetime") as now, \
                 patch("run.API",return_value=FixtureAPI()), patch("disclosures.get",return_value=rss):
             now.now.return_value = datetime(2026,12,24,20,tzinfo=u.IST)

@@ -33,6 +33,7 @@ def universe(fetch=get, directory=None):
             primary.setdefault(isin,(key,symbol if venue=="NSE" else "BSE:"+symbol))
             if directory is not None:
                 item = directory.setdefault(isin,dict(isin=isin,name=r.get("name",""),symbol=primary[isin][1]))
+                item[venue+"Token"] = str(r.get("exchange_token",""))
                 item[venue] = symbol
                 item[venue+"Series"] = r.get("instrument_type","")
     if len(set(sym for _,sym in primary.values()))!=len(primary):
