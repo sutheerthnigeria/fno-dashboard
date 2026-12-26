@@ -4,7 +4,10 @@ on:
     paths: ['research/**', '.github/workflows/research.yml']
   workflow_dispatch:
   schedule:
-    - cron: '15 14,17 * * 1-5'
+    - cron: '15 11 * * 1-5'
+    - cron: '45 12,15 * * 1-5'
+    - cron: '15 14 * * 1-5'
+    - cron: '15 17 * * 1-5'
 
 permissions:
   contents: read
@@ -28,7 +31,7 @@ jobs:
   scan:
     needs: test
     if: github.event_name != 'pull_request' && vars.RESEARCH_STORE != '' && github.ref_name == github.event.repository.default_branch
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.RESEARCH_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -38,6 +41,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r research/requirements.txt
+      - run: pip install -r research/angel-requirements.txt
       - name: Require separate private storage
         env:
           GH_TOKEN: ${{ secrets.RESEARCH_TOKEN }}
@@ -52,6 +56,13 @@ jobs:
       - name: Build private report
         id: build
         env:
+          RESEARCH_PROVIDER: ${{ vars.RESEARCH_PROVIDER }}
+          SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
+          SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
+          SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}
+          SMARTAPI_TOTP_SECRET: ${{ secrets.SMARTAPI_TOTP_SECRET }}
+          ANGEL_EXTRA_SLOT: ${{ github.event.schedule == '15 11 * * 1-5' || github.event.schedule == '45 12,15 * * 1-5' }}
+          FINAL_SLOT: ${{ github.event.schedule == '15 17 * * 1-5' }}
           UPSTOX_ANALYTICS_TOKEN: ${{ secrets.UPSTOX_ANALYTICS_TOKEN }}
           RESEARCH_RSS: "1"
           RESEARCH_DIRECTORY: "1"
