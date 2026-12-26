@@ -14,25 +14,9 @@ def check():
         return "missing_configuration"
     end = datetime.now(IST).date()-timedelta(days=1)
     start = end-timedelta(days=14)
-    try:
-        # Only check transport on the broker's documented HTTPS origin.
-        with requests.get("https://apiconnect.angelone.in/",timeout=(12,18),allow_redirects=False,stream=True) as res:
-            if res.status_code in (429,502,503,504):
-                return "broker_unavailable"
-    except requests.ConnectTimeout:
-        return "origin_connect_timeout"
-    except requests.ReadTimeout:
-        return "origin_read_timeout"
-    except requests.RequestException:
-        return "origin_connection_error"
-    print("Broker HTTPS reachable")
     with angel.private_sdk():
         from smartapi_auth import login
         try:
-            from SmartApi import SmartConnect
-            SmartConnect._default_timeout = 20
-            if time.time()%30 > 12:
-                time.sleep(31-time.time()%30)
             client = login()
         except (Exception,SystemExit) as exc:
             if isinstance(exc,requests.ConnectTimeout):
@@ -40,6 +24,19 @@ def check():
             if isinstance(exc,requests.ReadTimeout):
                 return "login_read_timeout"
             return classify(exc,"login_failed")
+    print("Angel login: passed")
+    with angel.private_sdk():
+        try:
+            reply = client.getMarketData("FULL",{"NSE":["11536"]})
+            rows = ((reply or {}).get("data") or {}).get("fetched") or []
+            quote = "passed" if any(str(r.get("symbolToken"))=="11536" and (r.get("ltp") or 0)>0
+                                    for r in rows) else classify(reply,"empty")
+        except Exception as exc:
+            quote = classify(exc,"failed")
+    print("Angel quote:",quote)
+    if quote in ("ip_restricted","throttled","blocked","session_rejected"):
+        return quote
+    with angel.private_sdk():
         for label,venue,token in (("index","NSE","99926000"),("nse","NSE","11536"),("bse","BSE","532540")):
             time.sleep(.6)
             try:
