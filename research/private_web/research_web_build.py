@@ -44,6 +44,16 @@ def load_prices(root):
         with f.open(encoding="utf-8-sig",newline="") as stream:
             for r in csv.DictReader(stream):
                 add(*(r.get(k) for k in columns))
+    snapshot=root/"angel-market"
+    for f in sorted(snapshot.glob("????-??-??.json"))[-5:]:
+        data=json.loads(f.read_text())
+        if not data.get("session_closed") or data.get("received",0)<1000:
+            continue
+        day=data["date"]
+        for symbol,q in data["quotes"].items():
+            # Provisional last-trade close. Delivery is unavailable.
+            if day not in bars[symbol]:
+                add(symbol,"EQ",day,q["open"],q["high"],q["low"],q["ltp"],q["volume"],None)
     return bars
 
 
@@ -253,6 +263,11 @@ def main(root,template):
               sessions=len(sessions),swing=rows,weeks=weeks,investing=investments(root),
               market=market_context(root,day,sessions,bars),
               note="Unadjusted NSE EQ prices. Archive data can lag. Annual financials are exploratory.")
+    snapshot=root/"angel-market"/(day+".json")
+    data["indicative"]=snapshot.exists() and day>max(
+        [p.stem for p in (root/"nse-tail").glob("????-??-??.csv")]+
+        [p.stem+"-31" for p in (root/"nse-archive").glob("????-??.parquet")]+
+        [p.stem+"-31" for p in (root/"nse-tail").glob("????-??.parquet")])
     payload=json.dumps(data,allow_nan=False,separators=(",",":")).replace("<","\\u003c")
     html=template.read_text(encoding="utf8").replace("/*RESEARCH_DATA*/",payload)
     temp=root/"research-app.tmp"

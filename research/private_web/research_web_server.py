@@ -38,6 +38,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if path in ("/","/research-app.html"):
             try:
                 body=self.server.dashboard.read_bytes()
+                version=str(self.server.dashboard.stat().st_mtime_ns).encode()
+                body=body.replace(b"<!--DASHBOARD_VERSION-->",b'<meta name="dashboard-version" content="'+version+b'">')
             except OSError:
                 self.send_error(503,"Dashboard unavailable")
                 return
@@ -57,6 +59,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 body=status.read_bytes() if status.exists() else b'{"state":"waiting_for_cooldown"}'
             except OSError:
                 body=b'{"state":"unavailable"}'
+            content="application/json"
+        elif path=="/api/fo-quotes":
+            snapshot=self.server.dashboard.parent/"angel-market"/"fo-latest.json"
+            try:
+                body=snapshot.read_bytes() if snapshot.exists() else b'{"state":"unavailable"}'
+            except OSError:
+                body=b'{"state":"unavailable"}'
+            content="application/json"
+        elif path=="/api/dashboard-version":
+            files=[FO_SITE/"data"/n for n in ("market.json","latest.json")]
+            try:
+                body=json.dumps(dict(
+                    dashboard=str(self.server.dashboard.stat().st_mtime_ns),
+                    fo=[str(p.stat().st_mtime_ns) for p in files if p.exists()]
+                )).encode()
+            except OSError:
+                body=b"{}"
             content="application/json"
         else:
             self.send_error(404)

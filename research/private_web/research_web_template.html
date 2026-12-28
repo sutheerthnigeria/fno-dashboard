@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<!--DASHBOARD_VERSION-->
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Equity Research Desk</title>
 <style>
@@ -32,6 +33,12 @@ body.sources-mode > header,body.sources-mode > main,body.sources-mode > footer,b
 <button data-suite="sources">Data sources</button>
 </div></div></div>
 <iframe id="foFrame" class="hidden" title="Futures and options research" data-src="/fo/"></iframe>
+<section id="foSnapshot" class="wrap hidden">
+<details class="panel" open><summary>SmartAPI futures snapshot</summary>
+<p id="foQuoteFreshness" class="muted small">Waiting for a private snapshot.</p>
+<p class="muted small">The legacy charts below use the published end-of-day archive. SmartAPI quotes are indicative. OI change appears once a matching prior-session contract snapshot exists.</p>
+<div id="foQuoteTable" class="scroll"></div></details>
+</section>
 <section id="sourcePanel" class="wrap hidden">
 <h2>Data sources and coverage</h2>
 <div class="panel"><h3>Angel One SmartAPI</h3>
@@ -81,7 +88,7 @@ $('detailBody').innerHTML='<div class="detailgrid">'+[['Score',r.score],['Close 
 $('detail').showModal()}
 $('close').onclick=()=>$('detail').close();
 let age=Math.floor((Date.now()-Date.parse(D.date+'T23:59:59Z'))/86400000);
-$('freshness').textContent='Price snapshot '+D.date+' · '+(age>3?'Stale archive data. Verify current prices before using setups.':'Archive snapshot. Verify current prices before using setups.');
+$('freshness').textContent='Price snapshot '+D.date+' · '+(D.indicative?'Indicative SmartAPI last trades. Official closing prices may differ.':age>3?'Stale archive data. Verify current prices before using setups.':'Archive snapshot. Verify current prices before using setups.');
 const triggers=D.swing.filter(r=>r.status==='Triggered').length;
 $('overview').innerHTML='<h2>Research overview</h2><p class="muted">Latest available broad-market snapshot</p><div class="cards">'+
 card('EQ listings with valid bars',money(D.coverage),'On snapshot date')+card('Qualified symbols',money(D.scored),'At least 60 sessions')+card('Triggered setups',money(triggers),'Close at or above trigger')+card('Annual research universe',money(D.investing.length),'Exploratory financial proxies')+
@@ -110,6 +117,7 @@ function suite(){
   document.body.classList.toggle('fo-mode',mode==='fo');
   document.body.classList.toggle('sources-mode',mode==='sources');
   $('foFrame').classList.toggle('hidden',mode!=='fo');
+  $('foSnapshot').classList.toggle('hidden',mode!=='fo');
   $('sourcePanel').classList.toggle('hidden',mode!=='sources');
   if(mode==='fo'&&!$('foFrame').src)$('foFrame').src=$('foFrame').dataset.src;
   document.querySelectorAll('[data-suite]').forEach(b=>b.classList.toggle('active',b.dataset.suite===mode));
@@ -122,6 +130,31 @@ fetch('/api/fo-status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
     (s.checked?'Last account test '+s.checked.slice(0,16)+' UTC. ':'')+
     (s.checks||[]).map(c=>c.name+': '+(c.success&&c.items>0?'returned data':'no data or rejected')).join(' · ');
 }).catch(()=>{$('foProbeStatus').textContent='Account test status unavailable.'});
+function refreshFo(){
+  fetch('/api/fo-quotes',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+    if(!s.quotes)return;
+    $('foQuoteFreshness').textContent='SmartAPI indicative futures · '+s.date+' · observed '+s.observed+' · '+s.received+'/'+s.requested+' contracts';
+    const rows=Object.entries(s.quotes).sort((a,b)=>Math.abs(Number(b[1].change_pct)||0)-Math.abs(Number(a[1].change_pct)||0)).slice(0,20);
+    $('foQuoteTable').innerHTML='<table><thead><tr><th>Underlying</th><th>Expiry</th><th>Last ₹</th><th>Change %</th><th>OI</th><th>OI change %</th></tr></thead><tbody>'+rows.map(([sym,q])=>'<tr><td>'+esc(sym)+'</td><td>'+esc(q.expiry)+'</td><td>'+money(q.ltp)+'</td><td>'+esc(q.change_pct)+'</td><td>'+money(q.oi)+'</td><td>'+esc(q.oi_change_pct)+'</td></tr>').join('')+'</tbody></table>';
+  }).catch(()=>{});
+}
+refreshFo();setInterval(refreshFo,60000);
+let foVersion=null;
+function checkUpdates(){
+  fetch('/api/dashboard-version',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+    const current=document.querySelector('meta[name="dashboard-version"]')?.content;
+    if(current&&v.dashboard&&current!==v.dashboard&&location.hash!=='#fo'&&
+       !$('detail').open&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)){
+      location.reload();return;
+    }
+    const next=JSON.stringify(v.fo||[]);
+    if(foVersion!==null&&foVersion!==next&&$('foFrame').src){
+      try{$('foFrame').contentWindow.location.reload()}catch{}
+    }
+    foVersion=next;
+  }).catch(()=>{});
+}
+checkUpdates();setInterval(checkUpdates,60000);
 </script>
 </body>
 </html>

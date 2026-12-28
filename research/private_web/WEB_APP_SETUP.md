@@ -80,6 +80,23 @@ higher limits. Check provider terms and current prices before subscribing.
 - [FYERS expired F&O data](https://support.fyers.in/portal/en/kb/articles/how-do-i-get-data-for-expired-f-o-contracts)
 - [FYERS Prime limits and pricing](https://support.fyers.in/portal/en/kb/articles/what-is-fyers-prime)
 
+## Automatic private quote snapshots
+
+`install_quote_refresh.sh` schedules read-only SmartAPI futures snapshots
+during market hours and broad equity snapshots after 15:45 IST. The quote
+collector shares the existing scan lock and respects its cooldown and budget.
+Run the scripts from `/home/deploy` after installing the private web app.
+The legacy private bulk-scan cron slots were paused to prevent repeated rate
+limits. `pause_legacy_scan_schedule.py` preserves a crontab backup before
+making that change. The public F&O workflow is unaffected.
+
+Equity snapshots use last-traded prices as provisional closes and require
+same-day trade timestamps and minimum coverage. They have no delivery data.
+Official archive rows take precedence when available. The F&O snapshot
+contains current futures OI and retains daily observations for same-expiry
+comparisons. Published historical charts can still lag. The browser checks
+for new dashboard builds every minute.
+
 ## Limitations
 
 Prices are unadjusted and ticker continuity is not resolved automatically.
