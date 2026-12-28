@@ -67,7 +67,9 @@ try:
             data=reply.get("data") if isinstance(reply,dict) else None
             ok=isinstance(reply,dict) and reply.get("status") is True
             count=len(data) if isinstance(data,(list,dict)) else 0
-            print(label,json.dumps(dict(success=ok,items=count)),flush=True)
+            if label=="NFO full quote" and isinstance(data,dict):
+                count=len(data.get("fetched") or [])
+            print(label,json.dumps(dict(success=ok and count>0,items=count)),flush=True)
             if not ok:
                 break
         except Exception as exc:

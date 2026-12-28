@@ -51,6 +51,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif path=="/health":
             body=json.dumps({"ok":self.server.dashboard.is_file()}).encode()
             content="application/json"
+        elif path=="/api/fo-status":
+            status=self.server.dashboard.parent/"fo-smartapi-status.json"
+            try:
+                body=status.read_bytes() if status.exists() else b'{"state":"waiting_for_cooldown"}'
+            except OSError:
+                body=b'{"state":"unavailable"}'
+            content="application/json"
         else:
             self.send_error(404)
             return

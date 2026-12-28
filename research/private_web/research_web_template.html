@@ -37,6 +37,7 @@ body.sources-mode > header,body.sources-mode > main,body.sources-mode > footer,b
 <div class="panel"><h3>Angel One SmartAPI</h3>
 <p>Supports active-contract candles and quotes, live-contract historical OI, and NSE option Greeks. Availability depends on the account and endpoint.</p>
 <p class="muted">Expired-contract history is not a dependable documented replacement for a dedicated historical derivatives archive.</p>
+<p id="foProbeStatus" class="muted small">Checking the private account diagnostic status…</p>
 <a href="https://smartapi.angelbroking.com/docs/Historical" target="_blank" rel="noopener noreferrer">SmartAPI documentation ↗</a></div>
 <div class="panel"><h3>FYERS Prime</h3>
 <p>Optional for deeper expired F&amp;O history and higher API limits. Standard FYERS also offers limited expired data.</p>
@@ -115,6 +116,12 @@ function suite(){
 }
 document.querySelectorAll('[data-suite]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.suite==='equity'?'equity':b.dataset.suite;suite()});
 window.addEventListener('hashchange',suite);suite();
+fetch('/api/fo-status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+  $('foProbeStatus').textContent=s.state==='waiting_for_cooldown'?'Account test waiting for the SmartAPI cooldown to clear.':
+    s.state==='attempting'?'Account test in progress.':
+    (s.checked?'Last account test '+s.checked.slice(0,16)+' UTC. ':'')+
+    (s.checks||[]).map(c=>c.name+': '+(c.success&&c.items>0?'returned data':'no data or rejected')).join(' · ');
+}).catch(()=>{$('foProbeStatus').textContent='Account test status unavailable.'});
 </script>
 </body>
 </html>
