@@ -45,9 +45,11 @@ def load_prices(root):
             for r in csv.DictReader(stream):
                 add(*(r.get(k) for k in columns))
     snapshot=root/"angel-market"
+    archive_last=max((d for series in bars.values() for d in series),default="")
     for f in sorted(snapshot.glob("????-??-??.json"))[-5:]:
         data=json.loads(f.read_text())
-        if not data.get("session_closed") or data.get("received",0)<1000:
+        if (not data.get("session_closed") or data.get("received",0)<1000
+                or data["date"]<=archive_last):
             continue
         day=data["date"]
         for symbol,q in data["quotes"].items():
@@ -283,3 +285,4 @@ if __name__=="__main__":
     parser.add_argument("template",type=Path)
     args=parser.parse_args()
     main(args.root,args.template)
+
