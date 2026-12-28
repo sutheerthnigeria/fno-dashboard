@@ -14,9 +14,35 @@ nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:19px}button,select,input{font
 .notice{background:#28251c;border:1px solid #51412a;color:var(--amber);padding:12px 15px;border-radius:10px;margin-bottom:20px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:16px 0 24px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px}.card{padding:17px}.metric{font-size:28px;font-weight:650;letter-spacing:-1px;margin:3px 0}.panel{padding:18px;margin:14px 0}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0}.toolbar input{min-width:170px;flex:1}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}th{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600}th,td{padding:12px 10px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}.link{border:0;padding:0;background:none;color:var(--green);font-weight:700;text-align:left}.score{font-variant-numeric:tabular-nums;font-weight:700}.small{font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.hidden{display:none!important}a{color:var(--blue)}dialog{max-width:560px;width:92%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:15px;padding:22px}dialog::backdrop{background:#000a}.detailgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}.detailgrid div{background:#19283a;padding:10px;border-radius:8px}.empty{padding:24px;color:var(--muted)}footer{color:var(--muted);padding:20px 0;font-size:12px}
 @media(max-width:600px){.wrap{padding:16px}h1{font-size:22px}.panel{padding:10px}th,td{padding:9px 8px}}
+.suite{background:#0d1929;border-bottom:1px solid var(--line)}
+.suite .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.suite-brand{font-weight:750;letter-spacing:-.4px}.suite-links{display:flex;gap:6px;flex-wrap:wrap}
+.suite-links button.active{color:var(--green);border-color:var(--green);background:#153a35}
+#foFrame{border:0;width:100%;height:calc(100vh - 65px);background:#0a1120}
+body.fo-mode > header,body.fo-mode > main,body.fo-mode > footer,body.fo-mode > #detail,
+body.sources-mode > header,body.sources-mode > main,body.sources-mode > footer,body.sources-mode > #detail{display:none}
 </style>
 </head>
 <body>
+<div class="suite"><div class="wrap">
+<div class="suite-brand">Quant Research <span class="pill good">Private</span></div>
+<div class="suite-links" aria-label="Research workspaces">
+<button data-suite="equity">Equity research</button>
+<button data-suite="fo">F&amp;O research</button>
+<button data-suite="sources">Data sources</button>
+</div></div></div>
+<iframe id="foFrame" class="hidden" title="Futures and options research" data-src="/fo/"></iframe>
+<section id="sourcePanel" class="wrap hidden">
+<h2>Data sources and coverage</h2>
+<div class="panel"><h3>Angel One SmartAPI</h3>
+<p>Supports active-contract candles and quotes, live-contract historical OI, and NSE option Greeks. Availability depends on the account and endpoint.</p>
+<p class="muted">Expired-contract history is not a dependable documented replacement for a dedicated historical derivatives archive.</p>
+<a href="https://smartapi.angelbroking.com/docs/Historical" target="_blank" rel="noopener noreferrer">SmartAPI documentation ↗</a></div>
+<div class="panel"><h3>FYERS Prime</h3>
+<p>Optional for deeper expired F&amp;O history and higher API limits. Standard FYERS also offers limited expired data.</p>
+<p class="muted">Confirm current terms and your actual data needs before subscribing.</p>
+<a href="https://support.fyers.in/portal/en/kb/articles/how-do-i-get-data-for-expired-f-o-contracts" target="_blank" rel="noopener noreferrer">FYERS expired data coverage ↗</a></div>
+</section>
 <header><div class="wrap">
 <div class="head"><div><div class="eyebrow">Private quant workspace</div><h1>Equity Research Desk</h1><p class="muted">NSE swing discovery &amp; investment research</p></div><span class="pill good">Research only</span></div>
 <nav id="nav" aria-label="Research sections"></nav>
@@ -78,6 +104,17 @@ $('investTable').querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{let s
 $('searchInvest').oninput=renderInvest;$('savedOnly').oninput=renderInvest;renderInvest();
 $('health').innerHTML='<h2>Data health</h2><div class="cards">'+card('Price date',D.date,'Latest broad snapshot')+card('Sessions loaded',D.sessions,'Observed market sessions')+card('Build time',D.built.slice(0,10),'UTC')+'</div><div class="panel"><h3>Sources and limitations</h3><ul><li>NSE archive via a third-party mirror. Coverage and redistribution rights need independent verification.</li><li>Prices are unadjusted. Large recent jumps are filtered. Splits and dividends can still distort signals.</li><li>Annual financials are attributed to PhdSatyam/Phddata (CC BY 4.0). Publication timestamps are unavailable. Scale-flagged values are excluded.</li><li>Financial grouping is a heuristic. Peer valuation, sector history, pledging and verified quarterly results are pending.</li><li>Watchlist history starts when this app is built. Saved investing symbols are stored in this browser.</li></ul><p><a href="https://github.com/PhdSatyam/Phddata" target="_blank" rel="noopener noreferrer">Annual data source ↗</a></p></div>';
 show('overview');
+function suite(){
+  const mode=location.hash==='#fo'?'fo':location.hash==='#sources'?'sources':'equity';
+  document.body.classList.toggle('fo-mode',mode==='fo');
+  document.body.classList.toggle('sources-mode',mode==='sources');
+  $('foFrame').classList.toggle('hidden',mode!=='fo');
+  $('sourcePanel').classList.toggle('hidden',mode!=='sources');
+  if(mode==='fo'&&!$('foFrame').src)$('foFrame').src=$('foFrame').dataset.src;
+  document.querySelectorAll('[data-suite]').forEach(b=>b.classList.toggle('active',b.dataset.suite===mode));
+}
+document.querySelectorAll('[data-suite]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.suite==='equity'?'equity':b.dataset.suite;suite()});
+window.addEventListener('hashchange',suite);suite();
 </script>
 </body>
 </html>

@@ -49,6 +49,37 @@ separate `refresh_research_snapshots.sh` job to run weekly under a lock.
 Set `PYTHONPATH` in `refresh_research_web.sh` to the location of PyArrow.
 Check the private build logs and source dates regularly.
 
+## Unified F&O workspace
+
+The dashboard includes the existing F&O frontend under `/fo/` in the same
+private web workspace. It reads a separate mirror of the public repository's
+main branch. The mirror contains published snapshots and does not grant access
+to private broker data. The F&O end-of-day date and live quote timestamp may
+differ. The chart library is served locally.
+
+For the current VPS layout, clone the mirror before running
+`install_fo_integration.sh`
+
+```sh
+git clone --depth 1 --filter=blob:none --sparse https://github.com/sutheerthnigeria/fno-dashboard.git /home/deploy/fo-dashboard-mirror
+git -C /home/deploy/fo-dashboard-mirror sparse-checkout set site
+sh /home/deploy/install_fo_integration.sh
+```
+
+Install the runtime scripts under `/home/deploy` first. The installer adds a
+weekday mirror refresh under a lock, rebuilds the equity snapshot and restarts
+the private web service. The existing public F&O workflow remains independent.
+The server allowlists frontend assets and rejects filesystem browsing.
+
+SmartAPI documents active F&O candles and quotes, historical OI for live
+contracts, and NSE option Greeks. Expired-contract historical availability is
+not guaranteed. FYERS Prime is optional for deeper expired F&O history and
+higher limits. Check provider terms and current prices before subscribing.
+
+- [SmartAPI historical and OI documentation](https://smartapi.angelbroking.com/docs/Historical)
+- [FYERS expired F&O data](https://support.fyers.in/portal/en/kb/articles/how-do-i-get-data-for-expired-f-o-contracts)
+- [FYERS Prime limits and pricing](https://support.fyers.in/portal/en/kb/articles/what-is-fyers-prime)
+
 ## Limitations
 
 Prices are unadjusted and ticker continuity is not resolved automatically.
