@@ -15,7 +15,12 @@ on:
     # GitHub's scheduler can lag a few minutes at busy times.
     - cron: "*/15 3-9 * * 1-5"
     - cron: "5,20 10 * * 1-5"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      check_history:
+        description: "Also test Angel daily candles with the live quote session (no history uploaded)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -45,6 +50,7 @@ jobs:
       - name: Fetch live quotes
         working-directory: pipeline
         env:
+          CHECK_ANGEL_HISTORY: ${{ github.event_name == 'workflow_dispatch' && inputs.check_history }}
           SMARTAPI_KEY: ${{ secrets.SMARTAPI_KEY }}
           SMARTAPI_CLIENT_CODE: ${{ secrets.SMARTAPI_CLIENT_CODE }}
           SMARTAPI_MPIN: ${{ secrets.SMARTAPI_MPIN }}

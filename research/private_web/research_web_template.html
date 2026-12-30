@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--DASHBOARD_VERSION-->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Equity Research Desk</title>
+<style>
+:root{color-scheme:dark;--bg:#0a1120;--panel:#121e30;--line:#29384c;--text:#e7eef8;--muted:#a3b2c7;--green:#54dfb4;--amber:#ffcb75;--red:#ff8585;--blue:#8cafff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}header{border-bottom:1px solid var(--line);background:#101a2a}
+.wrap{max-width:1360px;margin:auto;padding:22px 28px}h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:-1px}h2{font-size:23px;letter-spacing:-.6px}h3{font-size:17px}
+.eyebrow{font-size:11px;letter-spacing:1.7px;text-transform:uppercase;color:var(--green);font-weight:700}.muted{color:var(--muted)}.head,.flex{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+nav{display:flex;gap:6px;flex-wrap:wrap;margin-top:19px}button,select,input{font:inherit;color:var(--text);background:#18263a;border:1px solid var(--line);border-radius:8px;padding:8px 12px}button{cursor:pointer}button:hover,button:focus-visible,a:focus-visible{border-color:var(--green);outline-color:var(--green)}nav button{background:transparent;border-color:transparent;color:var(--muted)}nav button.active{background:#20334a;color:var(--green);border-color:#36536a}
+.pill{display:inline-block;border-radius:20px;padding:3px 9px;font-size:12px;background:#22354a;color:var(--blue);white-space:nowrap}.good{color:var(--green);background:#153a35}.warn{color:var(--amber);background:#392d1c}.bad{color:var(--red);background:#40252d}
+.notice{background:#28251c;border:1px solid #51412a;color:var(--amber);padding:12px 15px;border-radius:10px;margin-bottom:20px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px;margin:16px 0 24px}.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px}.card{padding:17px}.metric{font-size:28px;font-weight:650;letter-spacing:-1px;margin:3px 0}.panel{padding:18px;margin:14px 0}.toolbar{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:14px 0}.toolbar input{min-width:170px;flex:1}.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:left;white-space:nowrap}th{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);font-weight:600}th,td{padding:12px 10px;border-bottom:1px solid var(--line)}tr:last-child td{border-bottom:0}.link{border:0;padding:0;background:none;color:var(--green);font-weight:700;text-align:left}.score{font-variant-numeric:tabular-nums;font-weight:700}.small{font-size:12px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}.hidden{display:none!important}a{color:var(--blue)}dialog{max-width:560px;width:92%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:15px;padding:22px}dialog::backdrop{background:#000a}.detailgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:14px 0}.detailgrid div{background:#19283a;padding:10px;border-radius:8px}.empty{padding:24px;color:var(--muted)}footer{color:var(--muted);padding:20px 0;font-size:12px}
+@media(max-width:600px){.wrap{padding:16px}h1{font-size:22px}.panel{padding:10px}th,td{padding:9px 8px}}
+.suite{background:#0d1929;border-bottom:1px solid var(--line)}
+.suite .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;padding-bottom:12px}
+.suite-brand{font-weight:750;letter-spacing:-.4px}.suite-links{display:flex;gap:6px;flex-wrap:wrap}
+.suite-links button.active{color:var(--green);border-color:var(--green);background:#153a35}
+#foFrame{border:0;width:100%;height:calc(100vh - 65px);background:#0a1120}
+body.fo-mode > header,body.fo-mode > main,body.fo-mode > footer,body.fo-mode > #detail,
+body.sources-mode > header,body.sources-mode > main,body.sources-mode > footer,body.sources-mode > #detail{display:none}
+</style>
+</head>
+<body>
+<div class="suite"><div class="wrap">
+<div class="suite-brand">Quant Research <span class="pill good">Private</span></div>
+<div class="suite-links" aria-label="Research workspaces">
+<button data-suite="equity">Equity research</button>
+<button data-suite="fo">F&amp;O research</button>
+<button data-suite="sources">Data sources</button>
+</div></div></div>
+<iframe id="foFrame" class="hidden" title="Futures and options research" data-src="/fo/"></iframe>
+<section id="foSnapshot" class="wrap hidden">
+<details class="panel" open><summary>SmartAPI futures snapshot</summary>
+<p id="foQuoteFreshness" class="muted small">Waiting for a private snapshot.</p>
+<p class="muted small">The legacy charts below use the published end-of-day archive. SmartAPI quotes are indicative. OI change appears once a matching prior-session contract snapshot exists.</p>
+<div id="foQuoteTable" class="scroll"></div></details>
+</section>
+<section id="sourcePanel" class="wrap hidden">
+<h2>Data sources and coverage</h2>
+<div class="panel"><h3>Angel One SmartAPI</h3>
+<p>Supports active-contract candles and quotes, live-contract historical OI, and NSE option Greeks. Availability depends on the account and endpoint.</p>
+<p class="muted">Expired-contract history is not a dependable documented replacement for a dedicated historical derivatives archive.</p>
+<p id="foProbeStatus" class="muted small">Checking the private account diagnostic status…</p>
+<a href="https://smartapi.angelbroking.com/docs/Historical" target="_blank" rel="noopener noreferrer">SmartAPI documentation ↗</a></div>
+<div class="panel"><h3>FYERS Prime</h3>
+<p>Optional for deeper expired F&amp;O history and higher API limits. Standard FYERS also offers limited expired data.</p>
+<p class="muted">Confirm current terms and your actual data needs before subscribing.</p>
+<a href="https://support.fyers.in/portal/en/kb/articles/how-do-i-get-data-for-expired-f-o-contracts" target="_blank" rel="noopener noreferrer">FYERS expired data coverage ↗</a></div>
+</section>
+<header><div class="wrap">
+<div class="head"><div><div class="eyebrow">Private quant workspace</div><h1>Equity Research Desk</h1><p class="muted">NSE swing discovery &amp; investment research</p></div><span class="pill good">Research only</span></div>
+<nav id="nav" aria-label="Research sections"></nav>
+</div></header>
+<main class="wrap">
+<div id="freshness" class="notice"></div>
+<section id="overview"></section>
+<section id="swing" class="hidden"></section>
+<section id="weekly" class="hidden"></section>
+<section id="market" class="hidden"></section>
+<section id="investing" class="hidden"></section>
+<section id="health" class="hidden"></section>
+<footer>Research tools only · No orders · Prices are unadjusted · Review source data before decisions.</footer>
+</main>
+<dialog id="detail"><div class="flex"><h2 id="detailTitle"></h2><button id="close">Close</button></div><div id="detailBody"></div></dialog>
+<script>
+const D=/*RESEARCH_DATA*/;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const names={overview:'Overview',swing:'Swing scanner',weekly:'Weekly watchlist',market:'Market',investing:'Investing',health:'Data health'};
+let active='overview',detailItem=null;
+let saved=[];try{saved=JSON.parse(localStorage.getItem('equity-research-saved')||'[]')}catch{}
+function saveList(){try{localStorage.setItem('equity-research-saved',JSON.stringify(saved))}catch{}}
+function show(id){active=id;Object.keys(names).forEach(k=>$(k).classList.toggle('hidden',k!==id));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.id===id));}
+Object.entries(names).forEach(([id,name])=>{let b=document.createElement('button');b.textContent=name;b.dataset.id=id;b.onclick=()=>show(id);$('nav').append(b)});
+const money=n=>Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+function badge(s){return '<span class="pill '+(s==='Triggered'?'good':s==='Invalidated'?'bad':s==='Expired'?'warn':'')+'">'+esc(s)+'</span>'}
+function card(label,value,sub){return '<div class="card"><div class="muted small">'+esc(label)+'</div><div class="metric">'+esc(value)+'</div><div class="muted small">'+esc(sub)+'</div></div>'}
+function swingTable(rows,limit=100){if(!rows.length)return '<div class="empty">No matching setups.</div>';
+return '<div class="scroll"><table><thead><tr><th>Symbol</th><th>Setup</th><th>Score</th><th>Close ₹</th><th>Trigger ₹</th><th>Risk</th><th>Status</th></tr></thead><tbody>'+
+rows.slice(0,limit).map(r=>'<tr><td><button class="link" data-sym="'+esc(r.symbol)+'" data-strategy="'+esc(r.strategy)+'">'+esc(r.symbol)+'</button></td><td>'+esc(r.strategy)+'</td><td class="score">'+esc(r.score)+'</td><td>'+money(r.price)+'</td><td>'+money(r.trigger)+'</td><td>'+esc(r.risk)+'%</td><td>'+badge(r.status)+'</td></tr>').join('')+'</tbody></table></div>'}
+function bindDetails(container,rows){container.querySelectorAll('[data-sym]').forEach(b=>b.onclick=()=>{let r=rows.find(x=>x.symbol===b.dataset.sym&&x.strategy===b.dataset.strategy);if(r)detail(r)})}
+function detail(r){detailItem=r;$('detailTitle').textContent=r.symbol+' · '+r.strategy;
+$('detailBody').innerHTML='<div class="detailgrid">'+[['Score',r.score],['Close ₹',money(r.price)],['Trigger ₹',money(r.trigger)],['Invalidation ₹',money(r.invalidation)],['ATR ₹',money(r.atr)],['Risk',r.risk+'%'],['Volume ratio',r.volume_ratio+'×'],['60-session return',r.return60+'%']].map(([k,v])=>'<div><span class="muted small">'+esc(k)+'</span><h3>'+esc(v)+'</h3></div>').join('')+'</div><h3>Setup reasons</h3><ul>'+r.reasons.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul><p class="muted small">Close-based trigger and invalidation. Data date '+esc(r.date)+'. Prices are unadjusted.</p><p><a target="_blank" rel="noopener noreferrer" href="https://www.tradingview.com/chart/?symbol='+encodeURIComponent('NSE:'+r.symbol)+'">Open TradingView chart ↗</a></p>';
+$('detail').showModal()}
+$('close').onclick=()=>$('detail').close();
+let age=Math.floor((Date.now()-Date.parse(D.date+'T23:59:59Z'))/86400000);
+$('freshness').textContent='Price snapshot '+D.date+' · '+(D.indicative?'Indicative SmartAPI last trades. Official closing prices may differ.':age>3?'Stale archive data. Verify current prices before using setups.':'Archive snapshot. Verify current prices before using setups.');
+const triggers=D.swing.filter(r=>r.status==='Triggered').length;
+$('overview').innerHTML='<h2>Research overview</h2><p class="muted">Latest available broad-market snapshot</p><div class="cards">'+
+card('EQ listings with valid bars',money(D.coverage),'On snapshot date')+card('Qualified symbols',money(D.scored),'At least 60 sessions')+card('Triggered setups',money(triggers),'Close at or above trigger')+card('Annual research universe',money(D.investing.length),'Exploratory financial proxies')+
+'</div><div class="panel"><div class="flex"><h3>Top swing setups</h3><button id="allSwing">Open scanner</button></div><p class="muted small">Ranked by momentum, volume, trend and risk.</p><div id="top"></div></div>';
+$('top').innerHTML=swingTable(D.swing,10);bindDetails($('top'),D.swing);$('allSwing').onclick=()=>show('swing');
+$('swing').innerHTML='<h2>Swing scanner</h2><p class="muted">Independent setups with transparent trigger and risk levels.</p><div class="toolbar"><input id="searchSwing" placeholder="Search symbol"><select id="strategy"><option value="">All strategies</option></select><select id="status"><option value="">All statuses</option><option>Triggered</option><option>Watching</option></select></div><div class="panel" id="swingTable"></div>';
+[...new Set(D.swing.map(r=>r.strategy))].forEach(s=>{let o=document.createElement('option');o.textContent=s;$('strategy').append(o)});
+function renderSwing(){let q=$('searchSwing').value.toUpperCase(),s=$('strategy').value,t=$('status').value;let rows=D.swing.filter(r=>r.symbol.includes(q)&&(!s||r.strategy===s)&&(!t||r.status===t));$('swingTable').innerHTML='<p class="muted small">'+rows.length+' matching setups · first 200 shown</p>'+swingTable(rows,200);bindDetails($('swingTable'),rows)}
+['searchSwing','strategy','status'].forEach(k=>$(k).oninput=renderSwing);renderSwing();
+const weeks=Object.keys(D.weeks).sort().reverse();
+$('weekly').innerHTML='<h2>Weekly watchlist</h2><p class="muted">First-seen reasons are retained. Scores are recorded on qualifying dates.</p><div class="toolbar"><select id="week"></select><select id="weekStatus"><option value="">All statuses</option><option>Watching</option><option>Triggered</option><option>Invalidated</option><option>Expired</option><option>Improving</option></select></div><div class="panel" id="weekTable"></div>';
+weeks.forEach(w=>{let o=document.createElement('option');o.textContent=w;$('week').append(o)});
+function renderWeek(){let s=$('weekStatus').value;let rows=(D.weeks[$('week').value]||[]).filter(r=>!s||(s==='Improving'?r.improving:r.status===s));$('weekTable').innerHTML=swingTable(rows,500);bindDetails($('weekTable'),rows)}
+$('week').oninput=renderWeek;$('weekStatus').oninput=renderWeek;renderWeek();
+const M=D.market;
+$('market').innerHTML='<h2>Market breadth &amp; sectors</h2><p class="muted">Unadjusted price-based context for '+esc(D.date)+'. Sector coverage is limited to mapped symbols.</p><div class="cards">'+card('Above 50-session average',M.above50_pct===null?'—':M.above50_pct+'%',money(M.breadth_count)+' eligible listings')+card('Median 20-session return',M.median20_pct===null?'—':M.median20_pct+'%','Broad EQ sample')+'</div><div class="panel"><h3>Sector strength</h3><p class="muted small">Median 20-session return · at least 5 mapped listings</p><div class="scroll"><table><thead><tr><th>Sector</th><th>Listings</th><th>Return</th></tr></thead><tbody>'+M.sectors.map(r=>'<tr><td>'+esc(r.sector)+'</td><td>'+esc(r.count)+'</td><td>'+esc(r.return20)+'%</td></tr>').join('')+'</tbody></table></div></div>';
+$('investing').innerHTML='<h2>Long-term research</h2><p class="muted">Exploratory annual growth and cash conversion / financial return proxies. Filing dates and valuations are unverified.</p><div class="toolbar"><input id="searchInvest" placeholder="Search symbol"><label><input type="checkbox" id="savedOnly"> Saved only</label></div><div class="panel" id="investTable"></div>';
+function renderInvest(){let q=$('searchInvest').value.toUpperCase();let rows=D.investing.filter(r=>r.symbol.includes(q)&&(!$('savedOnly').checked||saved.includes(r.symbol)));
+$('investTable').innerHTML=rows.length?'<div class="scroll"><table><thead><tr><th>Save</th><th>Symbol</th><th>Score</th><th>FY end</th><th>Growth</th><th>Quality proxy</th><th>Basis</th></tr></thead><tbody>'+rows.slice(0,200).map(r=>'<tr><td><button data-save="'+esc(r.symbol)+'">'+(saved.includes(r.symbol)?'★':'☆')+'</button></td><td>'+esc(r.symbol)+'</td><td>'+esc(r.score)+'</td><td>'+esc(r.year)+'</td><td>'+esc(r.growth)+'%</td><td>'+esc(r.metric)+' '+esc(r.quality)+'%</td><td>'+esc(r.basis)+'</td></tr>').join('')+'</tbody></table></div><p class="muted small">Showing '+Math.min(rows.length,200)+' of '+rows.length+'</p>':'<div class="empty">No matching companies.</div>';
+$('investTable').querySelectorAll('[data-save]').forEach(b=>b.onclick=()=>{let s=b.dataset.save;saved=saved.includes(s)?saved.filter(x=>x!==s):[...saved,s];saveList();renderInvest()})}
+$('searchInvest').oninput=renderInvest;$('savedOnly').oninput=renderInvest;renderInvest();
+$('health').innerHTML='<h2>Data health</h2><div class="cards">'+card('Price date',D.date,'Latest broad snapshot')+card('Sessions loaded',D.sessions,'Observed market sessions')+card('Build time',D.built.slice(0,10),'UTC')+'</div><div class="panel"><h3>Sources and limitations</h3><ul><li>NSE archive via a third-party mirror. Coverage and redistribution rights need independent verification.</li><li>Prices are unadjusted. Large recent jumps are filtered. Splits and dividends can still distort signals.</li><li>Annual financials are attributed to PhdSatyam/Phddata (CC BY 4.0). Publication timestamps are unavailable. Scale-flagged values are excluded.</li><li>Financial grouping is a heuristic. Peer valuation, sector history, pledging and verified quarterly results are pending.</li><li>Watchlist history starts when this app is built. Saved investing symbols are stored in this browser.</li></ul><p><a href="https://github.com/PhdSatyam/Phddata" target="_blank" rel="noopener noreferrer">Annual data source ↗</a></p></div>';
+show('overview');
+function suite(){
+  const mode=location.hash==='#fo'?'fo':location.hash==='#sources'?'sources':'equity';
+  document.body.classList.toggle('fo-mode',mode==='fo');
+  document.body.classList.toggle('sources-mode',mode==='sources');
+  $('foFrame').classList.toggle('hidden',mode!=='fo');
+  $('foSnapshot').classList.toggle('hidden',mode!=='fo');
+  $('sourcePanel').classList.toggle('hidden',mode!=='sources');
+  if(mode==='fo'&&!$('foFrame').src)$('foFrame').src=$('foFrame').dataset.src;
+  document.querySelectorAll('[data-suite]').forEach(b=>b.classList.toggle('active',b.dataset.suite===mode));
+}
+document.querySelectorAll('[data-suite]').forEach(b=>b.onclick=()=>{location.hash=b.dataset.suite==='equity'?'equity':b.dataset.suite;suite()});
+window.addEventListener('hashchange',suite);suite();
+fetch('/api/fo-status',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+  $('foProbeStatus').textContent=s.state==='waiting_for_cooldown'?'Account test waiting for the SmartAPI cooldown to clear.':
+    s.state==='attempting'?'Account test in progress.':
+    (s.checked?'Last account test '+s.checked.slice(0,16)+' UTC. ':'')+
+    (s.checks||[]).map(c=>c.name+': '+(c.success&&c.items>0?'returned data':'no data or rejected')).join(' · ');
+}).catch(()=>{$('foProbeStatus').textContent='Account test status unavailable.'});
+function refreshFo(){
+  fetch('/api/fo-quotes',{cache:'no-store'}).then(r=>r.json()).then(s=>{
+    if(!s.quotes)return;
+    $('foQuoteFreshness').textContent='SmartAPI indicative futures · '+s.date+' · observed '+s.observed+' · '+s.received+'/'+s.requested+' contracts';
+    const rows=Object.entries(s.quotes).sort((a,b)=>Math.abs(Number(b[1].change_pct)||0)-Math.abs(Number(a[1].change_pct)||0)).slice(0,20);
+    $('foQuoteTable').innerHTML='<table><thead><tr><th>Underlying</th><th>Expiry</th><th>Last ₹</th><th>Change %</th><th>OI</th><th>OI change %</th></tr></thead><tbody>'+rows.map(([sym,q])=>'<tr><td>'+esc(sym)+'</td><td>'+esc(q.expiry)+'</td><td>'+money(q.ltp)+'</td><td>'+esc(q.change_pct)+'</td><td>'+money(q.oi)+'</td><td>'+esc(q.oi_change_pct)+'</td></tr>').join('')+'</tbody></table>';
+  }).catch(()=>{});
+}
+refreshFo();setInterval(refreshFo,60000);
+let foVersion=null;
+function checkUpdates(){
+  fetch('/api/dashboard-version',{cache:'no-store'}).then(r=>r.json()).then(v=>{
+    const current=document.querySelector('meta[name="dashboard-version"]')?.content;
+    if(current&&v.dashboard&&current!==v.dashboard&&location.hash!=='#fo'&&
+       !$('detail').open&&!['INPUT','SELECT','TEXTAREA'].includes(document.activeElement?.tagName)){
+      location.reload();return;
+    }
+    const next=JSON.stringify(v.fo||[]);
+    if(foVersion!==null&&foVersion!==next&&$('foFrame').src){
+      try{$('foFrame').contentWindow.location.reload()}catch{}
+    }
+    foVersion=next;
+  }).catch(()=>{});
+}
+checkUpdates();setInterval(checkUpdates,60000);
+</script>
+</body>
+</html>

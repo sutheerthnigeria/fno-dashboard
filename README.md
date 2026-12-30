@@ -2,6 +2,10 @@
 
 A free website covering every NSE stock-futures stock: market pulse, OI buildup map, screener, sector view, and a page per stock (derivatives, price statistics, charts, goods-and-services tree).
 
+## Equity research
+
+See [the private NSE equity desk](research/README.md) for the optional daily scan, weekly watchlists, financial feed contract and offline archive replay. The F&O site runs independently.
+
 ## How it works
 
 ```
